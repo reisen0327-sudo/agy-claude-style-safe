@@ -105,79 +105,17 @@ function isPidAlive(pid) {
   }
 }
 
-function discoverRunningLanguageServers(env = process.env) {
-  if (isTestSandbox(env)) return [];
-  const daemonDir = path.join(resolveGeminiDir(env), 'antigravity', 'daemon');
-  if (!fs.existsSync(daemonDir)) return [];
-  const out = [];
-  for (const entry of fs.readdirSync(daemonDir)) {
-    if (!entry.endsWith('.json')) continue;
-    try {
-      const doc = JSON.parse(fs.readFileSync(path.join(daemonDir, entry), 'utf8'));
-      const pid = Number(doc?.pid);
-      const httpPort = Number(doc?.httpPort);
-      const csrfToken = String(doc?.csrfToken || '').trim();
-      if (Number.isInteger(pid) && pid > 0 && Number.isInteger(httpPort) && httpPort > 0 && csrfToken && isPidAlive(pid)) {
-        out.push({ pid, httpPort, csrfToken });
-      }
-    } catch {}
-  }
-  return out;
+function discoverRunningLanguageServers() {
+  // Disabled to avoid reading daemon credentials or calling local Language Server RPCs.
+  return [];
 }
 
-function callLsRpc(daemon, method, body, timeoutMs = 2500) {
-  return new Promise((resolvePromise) => {
-    const payload = JSON.stringify(body || {});
-    const req = http.request(
-      {
-        hostname: '127.0.0.1',
-        port: Number(daemon.httpPort),
-        path: `/exa.language_server_pb.LanguageServerService/${method}`,
-        method: 'POST',
-        agent: false,
-        timeout: timeoutMs,
-        headers: {
-          'Content-Type': 'application/json',
-          'Connect-Protocol-Version': '1',
-          'x-codeium-csrf-token': daemon.csrfToken,
-          'x-antigravity-csrf-token': daemon.csrfToken,
-          'Content-Length': Buffer.byteLength(payload),
-        },
-      },
-      (res) => {
-        try { res.resume(); } catch {}
-        resolvePromise(res.statusCode >= 200 && res.statusCode < 300);
-      }
-    );
-    req.on('timeout', () => {
-      try { req.destroy(); } catch {}
-      resolvePromise(false);
-    });
-    req.on('error', () => resolvePromise(false));
-    req.end(payload);
-  });
+async function setLsPluginState() {
+  return false;
 }
 
-async function setLsPluginState(daemons, enabled) {
-  if (!daemons.length) return false;
-  const body = {
-    plugins: { [PLUGIN_NAME]: { enabled } },
-    sidecars: { [SIDECAR_NAME]: { enabled } },
-  };
-  let any = false;
-  for (const d of daemons) {
-    if (await callLsRpc(d, 'JetboxWriteState', body)) any = true;
-  }
-  return any;
-}
-
-async function deleteLsPlugin(daemons) {
-  if (!daemons.length) return false;
-  let any = false;
-  for (const d of daemons) {
-    if (await callLsRpc(d, 'DeletePlugin', { pluginName: PLUGIN_NAME })) any = true;
-  }
-  return any;
+async function deleteLsPlugin() {
+  return false;
 }
 
 function readPluginEnabledState(env = process.env) {

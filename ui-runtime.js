@@ -1693,40 +1693,18 @@
     return usageCore.estimateTextTokens(raw);
   }
 
-  async function fetchQuotaData(force = false) {
-    const h = ensureHooks(true);
-    if (!h) return cachedQuotaData;
-    const now = Date.now();
-    if (!force && cachedQuotaData && now - lastQuotaFetchAt < 25000) return cachedQuotaData;
-    if (quotaFetchPromise) return quotaFetchPromise;
-    quotaFetchPromise = (async () => {
-      try {
-        let raw = null;
-        if (typeof h.svc?.retrieveUserQuotaSummary === 'function') {
-          raw = await h.svc.retrieveUserQuotaSummary({});
-        }
-        if (typeof usageCore.normalizeQuotaData === 'function') {
-          const st = h.store?.getState?.() || null;
-          cachedQuotaData = usageCore.normalizeQuotaData(raw, st, st?.credits || null, getLang());
-        }
-        lastQuotaFetchAt = Date.now();
-      } catch {} finally {
-        quotaFetchPromise = null;
-      }
-      return cachedQuotaData;
-    })();
-    return quotaFetchPromise;
+  async function fetchQuotaData() {
+    // Quota API queries are disabled to avoid risk-control triggers.
+    return null;
   }
 
-  function getActiveQuotaForInfo(data, card) {
-    if (typeof usageCore.getActiveQuotaInfo !== 'function') return null;
-    const modelLabel = getCurrentModelLabel(card) || data?.lastModel || '';
-    return usageCore.getActiveQuotaInfo(cachedQuotaData, modelLabel);
+  function getActiveQuotaForInfo() {
+    return null;
   }
 
   function getRingTelemetryForCard(card, data) {
     const draftEst = getDraftInfo(card);
-    const activeQuota = getActiveQuotaForInfo(data, card);
+    const activeQuota = null;
     const knownMax = getKnownMaxContextForCard(card, data);
     const effectiveInfo =
       data && (data.hasActiveLimits || !knownMax)
@@ -1736,9 +1714,9 @@
       return {
         ring: usageCore.computeRingTelemetry({
           activeInfo: effectiveInfo,
-          quotaInfo: activeQuota,
+          quotaInfo: null,
           draftTokens: draftEst.tokens,
-          ringMode: cfg.ringMode || 'context',
+          ringMode: 'context',
           quotaCycleMode: cfg.quotaCycleMode || 'auto',
           knownLimits: knownMax > 0 ? { maxContextTokens: knownMax } : null,
         }),
@@ -2057,37 +2035,9 @@
         }
       `;
     } else if (activeHudTab === 'quotas') {
-      const groups = Array.isArray(cachedQuotaData?.groups) ? cachedQuotaData.groups : [];
       tabBodyHtml = `
         <div class="ag-cs-ctx-sec-title">${escapeHtml(ui.quotaPoolsTitle || 'Model Quota Pools Remaining')}</div>
-        ${
-          groups.length === 0
-            ? `<div class="ag-cs-ctx-empty-sm">${escapeHtml(ui.quotaLoading || 'Loading model quota status…')}</div>`
-            : `<div class="ag-cs-ctx-quota-list">
-                ${groups
-                  .map((g) => {
-                    const qPct = typeof g.effectiveRemainingPct === 'number' ? g.effectiveRemainingPct : 0;
-                    const qCol = qPct <= 10 ? '#dc3c3d' : qPct <= 30 ? '#fbb315' : '#257de0';
-                    const isAct = activeQuota && activeQuota.groupName === g.groupName;
-                    const r5h = fmtBucketReset(g.b5h, lang);
-                    const rWeek = fmtBucketReset(g.bWeek, lang);
-                    return `
-                      <div class="ag-cs-ctx-quota-row${isAct ? ' is-active' : ''}">
-                        <div class="ag-cs-ctx-quota-top">
-                          <span><strong>${escapeHtml(g.groupName)}</strong>${isAct ? ` <em class="ag-cs-ctx-active-tag">${escapeHtml(ui.activeTag || 'Active')}</em>` : ''}</span>
-                          <span style="color:${qCol};font-weight:600">${escapeHtml(ui.remShort || 'Rem')} ${qPct.toFixed(1)}%</span>
-                        </div>
-                        <div class="ag-cs-ctx-quota-bar"><span style="width:${Math.max(0, Math.min(100, qPct)).toFixed(1)}%;background:${qCol}"></span></div>
-                        <div class="ag-cs-ctx-quota-sub">
-                          ${g.b5h && !g.b5h.disabled && typeof g.b5h.remainingPct === 'number' ? `<span>5h: ${g.b5h.remainingPct.toFixed(1)}% (${escapeHtml(r5h || '—')})</span>` : ''}
-                          ${g.bWeek && g.bWeek !== g.b5h && !g.bWeek.disabled && typeof g.bWeek.remainingPct === 'number' ? `<span>${escapeHtml(ui.weeklyLabel || 'Weekly')}: ${g.bWeek.remainingPct.toFixed(1)}% (${escapeHtml(rWeek || '—')})</span>` : ''}
-                        </div>
-                      </div>
-                    `;
-                  })
-                  .join('')}
-              </div>`
-        }
+        <div class="ag-cs-ctx-empty-sm">${escapeHtml(ui.quotaDisabledNotice || '为规避风控，已禁用配额接口查询。')}</div>
       `;
     }
 
@@ -2205,7 +2155,7 @@
             );
           });
         } else if (act === 'refresh') {
-          Promise.all([fetchActiveConvo(cascadeId, true), fetchQuotaData(true)]).then(([fresh]) => {
+          fetchActiveConvo(cascadeId, true).then((fresh) => {
             if (openPopover === pop && pop.isConnected) {
               renderContextPopoverContent(pop, fresh || data, cascadeId);
               if (openPopoverAnchor) positionPopoverAboveAnchor(pop, openPopoverAnchor);
@@ -2277,10 +2227,7 @@
     document.body.appendChild(pop);
     positionPopoverAboveAnchor(pop, anchor);
 
-    Promise.all([
-      cascadeId ? fetchActiveConvo(cascadeId, true) : Promise.resolve(null),
-      fetchQuotaData(false),
-    ]).then(([fresh]) => {
+    (cascadeId ? fetchActiveConvo(cascadeId, true) : Promise.resolve(null)).then((fresh) => {
       if (openPopover === pop && pop.isConnected) {
         const latest = fresh || activeTrajCache.get(cascadeId)?.data || data;
         renderContextPopoverContent(pop, latest, cascadeId);
@@ -3401,20 +3348,14 @@
     // 3. Rim Progress Border (data-ag-cs-rim on composerShell + proportional .ag-cs-hud-rim-progress)
     let rimBar = card.querySelector('.ag-cs-hud-rim-progress');
     if (cfg.hudRimProgress === true) {
-      const rimSrc = cfg.hudRimSource || 'auto';
-      const useQuotaRim =
-        ring.quotaRemainingPct !== null &&
-        (rimSrc === 'quota' || (rimSrc === 'auto' && ring.mode === 'quota'));
-      const rimColor = useQuotaRim
-        ? ring.quotaColor || ring.color
-        : ring.contextRemainingPct <= 10
-        ? '#dc3c3d'
-        : ring.contextRemainingPct <= 30
-        ? '#fbb315'
-        : '#257de0';
-      const rimFillPct = useQuotaRim
-        ? Math.max(2, Math.min(100, ring.quotaRemainingPct))
-        : Math.max(2, Math.min(100, ring.contextUsedPct));
+      // Quota queries are disabled; hudRimSource 'quota' automatically falls back to 'context'.
+      const rimColor =
+        ring.contextRemainingPct <= 10
+          ? '#dc3c3d'
+          : ring.contextRemainingPct <= 30
+          ? '#fbb315'
+          : '#257de0';
+      const rimFillPct = Math.max(2, Math.min(100, ring.contextUsedPct));
       if (composerShell) {
         setAttrIfChanged(composerShell, 'data-ag-cs-rim', '1');
         if (composerShell.style.getPropertyValue('--ag-cs-rim-color') !== rimColor) {
@@ -3463,7 +3404,7 @@
           chip.setAttribute('data-ag-no-i18n', '');
           chip.addEventListener('click', (ev) => {
             ev.stopPropagation();
-            openContextPopover(chip, resolveCardConvoData(card, d), 'quotas');
+            openContextPopover(chip, resolveCardConvoData(card, d), 'breakdown');
           });
           footer.appendChild(chip);
         }
@@ -4948,25 +4889,6 @@
           }
         });
       }
-      const needQuotaPoll =
-        cfg.ringMode === 'quota' ||
-        cfg.ringMode === 'both' ||
-        (cfg.hudRimProgress === true && cfg.hudRimSource === 'quota') ||
-        cfg.hudBottomBar === true ||
-        Boolean(openPopover && openPopover.isConnected && activeHudTab === 'quotas');
-      if (needQuotaPoll) {
-        const needQuotaRefresh = !cachedQuotaData || Date.now() - lastQuotaFetchAt >= 25000;
-        const qProm = fetchQuotaData(false);
-        if (needQuotaRefresh && qProm && typeof qProm.then === 'function') {
-          qProm.then((q) => {
-            if (!destroyed && q && card.isConnected) {
-              const latest = resolveCardConvoData(card, baseData);
-              updateFooterWidgets(card, footer, latest);
-              syncSurroundHud(card, footer, latest);
-            }
-          });
-        }
-      }
       updateFooterWidgets(card, footer, baseData);
       syncSurroundHud(card, footer, baseData);
       if (card === primaryCard) syncTurnBadges(cached);
@@ -5083,61 +5005,24 @@
         ? ui.ringTooltip(remStr, maxStr, ring.contextRemainingPct.toFixed(1), usedStr, ring.contextUsedPct.toFixed(1), ring.quotaRemainingPct)
         : `Remaining ${remStr} / ${maxStr} (${ring.contextRemainingPct.toFixed(1)}%) · Used ${usedStr} (${ring.contextUsedPct.toFixed(1)}%)`;
     const lowCtxRingAttr =
-      (ring.mode === 'context' || cfg.ringMode === 'both') && (d.calls > 0 || ring.usedTokens > 0) && ring.contextRemainingPct <= 20
+      (d.calls > 0 || ring.usedTokens > 0) && ring.contextRemainingPct <= 20
         ? ring.contextRemainingPct <= 10
           ? 'danger'
           : 'warn'
         : '';
 
-    if (cfg.ringMode === 'both') {
-      const qPct = ring.quotaRemainingPct;
-      const qVal = qPct !== null ? qPct : 0;
-      const qLabel = qPct !== null ? `${Math.round(qPct)}%` : '--';
-      const qColor = qPct === null ? 'var(--muted-foreground)' : qPct <= 10 ? '#dc3c3d' : qPct <= 30 ? '#fbb315' : '#257de0';
-      const qCycleTag =
-        ring.quotaCycleUsed === '5h'
-          ? '5h'
-          : ring.quotaCycleUsed === 'weekly'
-          ? (lang !== 'en' ? '周限额' : 'Weekly')
-          : '';
-      const qTitle =
-        qPct !== null
-          ? `${ui.optRingQuota || 'Quota Rem %'}${qCycleTag ? ` (${qCycleTag})` : ''}: ${qPct.toFixed(1)}% · ${ringTitle}`
-          : ringTitle;
-      syncRingBtn('ag-cs-quota-ring', {
-        pctVal: qVal,
-        labelText: qLabel,
-        colorVal: qColor,
-        modeAttr: 'quota',
-        lowCtxAttr: '',
-        titleText: qTitle,
-        targetTab: 'quotas',
-      });
-
-      const uPct = ring.contextUsedPct;
-      const uColor = uPct >= 90 ? '#dc3c3d' : uPct >= 70 ? '#fbb315' : '#257de0';
-      syncRingBtn('ag-cs-context-ring', {
-        pctVal: uPct,
-        labelText: `${Math.round(uPct)}%`,
-        colorVal: uColor,
-        modeAttr: 'context-used',
-        lowCtxAttr: lowCtxRingAttr,
-        titleText: ringTitle,
-        targetTab: 'breakdown',
-      });
-    } else {
-      const staleQuota = footer.querySelector('.ag-cs-quota-ring');
-      if (staleQuota) staleQuota.remove();
-      syncRingBtn('ag-cs-context-ring', {
-        pctVal: ring.pct,
-        labelText: `${ring.pctRound}%`,
-        colorVal: ring.color,
-        modeAttr: ring.mode,
-        lowCtxAttr: lowCtxRingAttr,
-        titleText: ringTitle,
-        targetTab: cfg.ringMode === 'quota' ? 'quotas' : 'breakdown',
-      });
-    }
+    // Quota queries are disabled; ringMode 'quota' / 'both' automatically fall back to 'context'.
+    const staleQuota = footer.querySelector('.ag-cs-quota-ring');
+    if (staleQuota) staleQuota.remove();
+    syncRingBtn('ag-cs-context-ring', {
+      pctVal: ring.pct,
+      labelText: `${ring.pctRound}%`,
+      colorVal: ring.color,
+      modeAttr: 'context',
+      lowCtxAttr: lowCtxRingAttr,
+      titleText: ringTitle,
+      targetTab: 'breakdown',
+    });
   }
 
   // ── Settings Panel Integration ─────────────────────────────────────────
@@ -5898,109 +5783,30 @@
     headWrap.appendChild(updNotice);
     sec.appendChild(headWrap);
 
-    const syncSettingsUpdateUi = (stateOverride) => {
+    const syncSettingsUpdateUi = () => {
       const curUi = uiText(getLang());
-      const st = stateOverride || updateStateCache;
-      if (stateOverride) updateStateCache = stateOverride;
-      checkUpdBtn.disabled = updateActionBusy;
-      if (st?.hasUpdate) checkUpdBtn.classList.add('is-has-update');
-      else checkUpdBtn.classList.remove('is-has-update');
-      if (updateActionBusy) {
-        checkUpdBtn.textContent = curUi.updChecking || 'Checking…';
-      } else if (st?.hasUpdate && st.latestVersion) {
-        checkUpdBtn.textContent = `${curUi.updFoundBadge || 'Update Ready'}: v${st.latestVersion}`;
-      } else if (st?.checkedAtMs && st?.ok !== false) {
-        checkUpdBtn.textContent = curUi.updLatest || 'Up to Date';
-      } else {
-        checkUpdBtn.textContent = curUi.updCheckBtn || 'Check for Updates';
-      }
-
-      if (st?.hasUpdate && st.latestVersion) {
-        updNotice.hidden = false;
-        updNoticeText.textContent = st.isGitRepo
-          ? curUi.updGitHint || 'Git checkout detected — run git pull && npm run setup.'
-          : `v${st.currentVersion || VERSION} → v${st.latestVersion}`;
-        updApplyBtn.hidden = Boolean(st.isGitRepo);
-        updApplyBtn.disabled = updateActionBusy;
-        updApplyBtn.textContent = updateActionBusy
-          ? curUi.updApplying || 'Upgrading…'
-          : curUi.updApplyBtn || '✦ Upgrade & Hot Reload';
-        updCopyBtn.textContent = curUi.updCopyCmdBtn || 'Copy Command';
-        updRelBtn.textContent = curUi.updReleaseBtn || 'Release';
-      } else if (st && st.ok === false && st.error) {
-        updNotice.hidden = false;
-        updNoticeText.textContent = `${curUi.updFailed || 'Update error'}: ${st.error}`;
-        updApplyBtn.hidden = true;
-        updCopyBtn.hidden = !st.installCommand;
-        updCopyBtn.textContent = curUi.updCopyCmdBtn || 'Copy Command';
-        updRelBtn.textContent = curUi.updReleaseBtn || 'Release';
-      } else {
-        updNotice.hidden = true;
-      }
+      checkUpdBtn.disabled = true;
+      checkUpdBtn.classList.remove('is-has-update');
+      checkUpdBtn.textContent = curUi.updDisabledBtn || 'Updates Disabled';
+      updNotice.hidden = true;
     };
 
-    checkUpdBtn.addEventListener('click', async () => {
-      if (updateActionBusy) return;
-      updateActionBusy = true;
+    checkUpdBtn.addEventListener('click', () => {
       syncSettingsUpdateUi();
-      const res = await dispatchUpdateAction('check', { force: true }, 20000);
-      updateActionBusy = false;
-      syncSettingsUpdateUi(res);
     });
 
-    updApplyBtn.addEventListener('click', async () => {
-      if (updateActionBusy) return;
-      updateActionBusy = true;
+    updApplyBtn.addEventListener('click', () => {
       syncSettingsUpdateUi();
-      const res = await dispatchUpdateAction(
-        'apply',
-        {
-          targetVersion: updateStateCache?.latestVersion || '',
-          downloadUrl: updateStateCache?.downloadUrl || '',
-        },
-        60000
-      );
-      updateActionBusy = false;
-      if (res?.ok && !res.alreadyLatest) {
-        const curUi = uiText(getLang());
-        updNoticeText.textContent = `${curUi.updDoneReloading || 'Upgraded, hot reloading…'} (v${res.updatedVersion || updateStateCache?.latestVersion || ''})`;
-        updApplyBtn.hidden = true;
-        updateStateCache = {
-          ...(updateStateCache || {}),
-          ok: true,
-          currentVersion: res.updatedVersion || updateStateCache?.latestVersion,
-          latestVersion: res.updatedVersion || updateStateCache?.latestVersion,
-          hasUpdate: false,
-        };
-        verPill.textContent = `v${updateStateCache.currentVersion || VERSION}`;
-        syncSettingsUpdateUi();
-        return;
-      }
-      syncSettingsUpdateUi(res);
     });
 
-    updCopyBtn.addEventListener('click', async () => {
-      const cmd = updateStateCache?.installCommand || '';
-      if (!cmd) return;
-      try {
-        await navigator.clipboard?.writeText(cmd);
-        updNoticeText.textContent = uiText(getLang()).updCopied || 'Upgrade command copied';
-      } catch {}
-    });
+    updCopyBtn.addEventListener('click', () => {});
 
     updRelBtn.addEventListener('click', () => {
-      void dispatchUpdateAction('openUrl', { url: updateStateCache?.releaseUrl || '' }, 10000);
+      void dispatchUpdateAction('openUrl', { url: '' }, 10000);
     });
 
     syncSettingsUpdateUi();
-    if (!updateStatusBooted) {
-      updateStatusBooted = true;
-      void dispatchUpdateAction('status', {}, 15000).then((res) => {
-        if (!destroyed && res && typeof res === 'object') {
-          syncSettingsUpdateUi(res);
-        }
-      });
-    }
+    updateStatusBooted = true;
 
     const groupsWrap = mkEl('div', 'ag-cs-settings-groups');
     for (const grp of groups) {

@@ -1,9 +1,9 @@
 # AGY Claude Style - Windows One-Liner Installer / Updater / Uninstaller
 # Zero external dependencies (no Git or Node.js required on target machine).
 # Install / Update:
-#   irm https://raw.githubusercontent.com/0DNANCY/agy-claude-style/main/install.ps1 | iex
+#   irm https://raw.githubusercontent.com/reisen0327-sudo/agy-claude-style-safe/main/install.ps1 | iex
 # Uninstall:
-#   & ([scriptblock]::Create((irm https://raw.githubusercontent.com/0DNANCY/agy-claude-style/main/install.ps1))) -Uninstall
+#   & ([scriptblock]::Create((irm https://raw.githubusercontent.com/reisen0327-sudo/agy-claude-style-safe/main/install.ps1))) -Uninstall
 [CmdletBinding()]
 param(
   [switch]$Uninstall,
@@ -20,8 +20,8 @@ param(
 $ErrorActionPreference = 'Stop'
 $PluginName = 'agy-claude-style'
 $SidecarName = 'agy-claude-style/panel'
-$RepoOwner = '0DNANCY'
-$RepoName = 'agy-claude-style'
+$RepoOwner = 'reisen0327-sudo'
+$RepoName = 'agy-claude-style-safe'
 $UninstallRegKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\AgyClaudeStyle'
 
 try {
@@ -105,63 +105,16 @@ function Copy-ConfigStrippingDeprecated([string]$SrcPath, [string]$DestPath) {
 }
 
 function Get-RunningLanguageServers {
-  $list = @()
-  if (Test-IsSandbox) { return $list }
-  $daemonDir = Join-Path (Join-Path (Resolve-GeminiDir) 'antigravity') 'daemon'
-  if (-not (Test-Path -LiteralPath $daemonDir)) { return $list }
-  Get-ChildItem -LiteralPath $daemonDir -Filter '*.json' -ErrorAction SilentlyContinue | ForEach-Object {
-    try {
-      $doc = (Get-Content -LiteralPath $_.FullName -Raw -Encoding UTF8) | ConvertFrom-Json
-      $dpid = [int]$doc.pid
-      $port = [int]$doc.httpPort
-      $csrf = [string]$doc.csrfToken
-      if ($dpid -gt 0 -and $port -gt 0 -and -not [string]::IsNullOrWhiteSpace($csrf)) {
-        $proc = Get-Process -Id $dpid -ErrorAction SilentlyContinue
-        if ($proc -and -not $proc.HasExited) {
-          $list += [pscustomobject]@{ Pid = $dpid; HttpPort = $port; CsrfToken = $csrf }
-        }
-      }
-    } catch {}
-  }
-  return $list
-}
-
-function Invoke-LsRpc($Daemon, [string]$Method, $BodyObj) {
-  try {
-    $uri = "http://127.0.0.1:$($Daemon.HttpPort)/exa.language_server_pb.LanguageServerService/$Method"
-    $headers = @{
-      'Connect-Protocol-Version' = '1'
-      'x-codeium-csrf-token'     = $Daemon.CsrfToken
-      'x-antigravity-csrf-token' = $Daemon.CsrfToken
-    }
-    $jsonBody = ($BodyObj | ConvertTo-Json -Depth 8 -Compress)
-    $null = Invoke-RestMethod -Uri $uri -Method Post -Headers $headers -ContentType 'application/json' -Body $jsonBody -TimeoutSec 3
-    return $true
-  } catch {
-    return $false
-  }
+  # Disabled to avoid reading daemon credentials or calling local Language Server RPCs.
+  return @()
 }
 
 function Set-LsPluginState($Daemons, [bool]$Enabled) {
-  if (-not $Daemons -or $Daemons.Count -eq 0) { return $false }
-  $body = @{
-    plugins  = @{ $PluginName  = @{ enabled = $Enabled } }
-    sidecars = @{ $SidecarName = @{ enabled = $Enabled } }
-  }
-  $anyOk = $false
-  foreach ($d in $Daemons) {
-    if (Invoke-LsRpc -Daemon $d -Method 'JetboxWriteState' -BodyObj $body) { $anyOk = $true }
-  }
-  return $anyOk
+  return $false
 }
 
 function Remove-LsPlugin($Daemons) {
-  if (-not $Daemons -or $Daemons.Count -eq 0) { return $false }
-  $anyOk = $false
-  foreach ($d in $Daemons) {
-    if (Invoke-LsRpc -Daemon $d -Method 'DeletePlugin' -BodyObj @{ pluginName = $PluginName }) { $anyOk = $true }
-  }
-  return $anyOk
+  return $false
 }
 
 function Read-PluginEnabledState {

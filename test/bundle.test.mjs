@@ -1178,53 +1178,37 @@ test('bottom-right context ring navigates directly to quotas or breakdown tab ba
     ringBtn.dispatch('click');
     let pop = body.querySelector('.ag-cs-ctx-popover');
     assert.equal(pop?.querySelector('.is-active')?.getAttribute('data-ctx-tab'), 'breakdown');
-    pop?.querySelector('.ag-cs-ctx-close')?.dispatch('click');
+    pop?.querySelector('[data-ctx-act="close"]')?.dispatch('click');
 
+    // In safe edition, ringMode 'quota' and 'both' gracefully fall back to 'context' and open breakdown tab
     doc.hidden = true;
     sandbox.window.__agClaudeStyle.refreshConfig({ ...cdp.DEFAULT_CONFIG, ringMode: 'quota' });
     await new Promise((r) => setTimeout(r, 80));
     doc.hidden = false;
 
+    assert.equal(ringBtn.getAttribute('data-ring-mode'), 'context');
     ringBtn.dispatch('click');
     pop = body.querySelector('.ag-cs-ctx-popover');
-    assert.equal(pop?.querySelector('.is-active')?.getAttribute('data-ctx-tab'), 'quotas');
-    pop?.querySelector('.ag-cs-ctx-close')?.dispatch('click');
+    assert.equal(pop?.querySelector('.is-active')?.getAttribute('data-ctx-tab'), 'breakdown');
+    // Switching to Quotas tab shows static disabled notice without calling quota API
+    pop?.querySelector('[data-ctx-tab="quotas"]')?.dispatch('click');
+    assert.ok(pop?.innerHTML.includes('已禁用配额接口查询'), 'Expected static disabled quota notice on Quotas tab');
+    pop?.querySelector('[data-ctx-act="close"]')?.dispatch('click');
 
     doc.hidden = true;
     sandbox.window.__agClaudeStyle.refreshConfig({ ...cdp.DEFAULT_CONFIG, ringMode: 'both' });
     await new Promise((r) => setTimeout(r, 80));
     doc.hidden = false;
 
-    const quotaRingBtn = footer.querySelector('.ag-cs-quota-ring');
+    assert.equal(footer.querySelector('.ag-cs-quota-ring'), null);
     const usedRingBtn = footer.querySelector('.ag-cs-context-ring');
-    assert.ok(quotaRingBtn, 'Expected left quota ring widget in both mode');
-    assert.ok(usedRingBtn, 'Expected right context-used ring widget in both mode');
-    assert.equal(quotaRingBtn.getAttribute('data-ring-mode'), 'quota');
-    assert.equal(usedRingBtn.getAttribute('data-ring-mode'), 'context-used');
-
-    quotaRingBtn.dispatch('click');
-    pop = body.querySelector('.ag-cs-ctx-popover');
-    assert.equal(pop?.querySelector('.is-active')?.getAttribute('data-ctx-tab'), 'quotas');
-    pop?.querySelector('.ag-cs-ctx-close')?.dispatch('click');
+    assert.ok(usedRingBtn, 'Expected context ring widget even when ringMode is both');
+    assert.equal(usedRingBtn.getAttribute('data-ring-mode'), 'context');
 
     usedRingBtn.dispatch('click');
     pop = body.querySelector('.ag-cs-ctx-popover');
     assert.equal(pop?.querySelector('.is-active')?.getAttribute('data-ctx-tab'), 'breakdown');
-    pop?.querySelector('.ag-cs-ctx-close')?.dispatch('click');
-
-    // Switching back to single ring removes stale .ag-cs-quota-ring cleanly
-    doc.hidden = true;
-    sandbox.window.__agClaudeStyle.refreshConfig({ ...cdp.DEFAULT_CONFIG, ringMode: 'context' });
-    await new Promise((r) => setTimeout(r, 80));
-    doc.hidden = false;
-    assert.equal(footer.querySelector('.ag-cs-quota-ring'), null);
-
-    // Re-enable dual rings and ensure REMOVE_EXPRESSION removes both rings
-    doc.hidden = true;
-    sandbox.window.__agClaudeStyle.refreshConfig({ ...cdp.DEFAULT_CONFIG, ringMode: 'both' });
-    await new Promise((r) => setTimeout(r, 80));
-    doc.hidden = false;
-    assert.ok(footer.querySelector('.ag-cs-quota-ring'));
+    pop?.querySelector('[data-ctx-act="close"]')?.dispatch('click');
 
     vm.runInNewContext(cdp.REMOVE_EXPRESSION, sandbox);
     assert.equal(footer.querySelector('.ag-cs-quota-ring'), null);
@@ -1503,8 +1487,9 @@ test('new conversation renders bottom-right ring and inline tokens info on home 
     assert.ok(chip, 'Expected optional footer chip when enabled on new conversation');
     assert.ok(topBar, 'Expected optional top HUD bar when enabled on new conversation');
     assert.equal(statsBtn.textContent, '0 轮 0 步 · 0 tok · 0% 缓存');
-    assert.equal(ringBtn.getAttribute('data-ring-mode'), 'quota');
-    assert.equal(ringBtn.querySelector('span')?.textContent, '42%');
+    // Quota API is disabled in safe edition; ringMode: 'quota' falls back cleanly to 'context' (100%)
+    assert.equal(ringBtn.getAttribute('data-ring-mode'), 'context');
+    assert.equal(ringBtn.querySelector('span')?.textContent, '100%');
 
     // Preserve line and paragraph boundaries in draft telemetry without reading innerText layout.
     const firstParagraph = makeEl('p');
@@ -1543,7 +1528,7 @@ test('new conversation renders bottom-right ring and inline tokens info on home 
     assert.ok(footer.querySelector('.ag-cs-inline-stats'), 'Expected inline stats during Turn 1 before generatorMetadata');
     assert.ok(footer.querySelector('.ag-cs-context-ring'), 'Expected ring during Turn 1 before generatorMetadata');
     assert.equal(footer.querySelector('.ag-cs-inline-stats')?.textContent, '0 轮 2 步 · ~64 tok · 0% 缓存');
-    assert.equal(footer.querySelector('.ag-cs-context-ring span')?.textContent, '42%');
+    assert.equal(footer.querySelector('.ag-cs-context-ring span')?.textContent, '100%');
 
     // Part C: Once Turn 1 completes its first LLM call, stats & ring update in-place and click opens latest data
     currentStatus = 1;
@@ -3522,8 +3507,8 @@ test('remote (cloud) conversation populates Token HUD, top bar, turn badges, and
 
     // Inline stats reflects real remote calls, steps, speed, total tokens & cache hit
     assert.match(statsBtn.textContent, /^2 轮 5 步 · 200 tok\/s · 101\.4k tok · 80% 缓存$/);
-    // Ring stays in quota mode (72%) while Top HUD bar consistently shows context % & 1.05M window!
-    assert.equal(ringBtn.querySelector('span')?.textContent, '72%');
+    // Ring falls back to context remaining (95%) while Top HUD bar consistently shows context % & 1.05M window!
+    assert.equal(ringBtn.querySelector('span')?.textContent, '95%');
     assert.ok(topBar.innerHTML.includes('剩余 95%'), `Expected top bar context remaining 95%, got ${topBar.innerHTML}`);
     assert.ok(topBar.innerHTML.includes('/ 1.05M'), `Expected top bar 1.05M window, got ${topBar.innerHTML}`);
     assert.ok(topBar.innerHTML.includes('已用 54.3K'), `Expected top bar used 54.3K, got ${topBar.innerHTML}`);
@@ -4048,10 +4033,10 @@ test('hudBottomBar triggers quota fetch in context mode, low-context triggers /c
     assert.equal(res.status, 'ok');
     await new Promise((r) => setTimeout(r, 120));
 
-    // 1. hudBottomBar must trigger quota fetch even when ringMode is 'context'
-    assert.ok(quotaCalls >= 1, 'Expected hudBottomBar to trigger quota fetch in context mode');
+    // 1. hudBottomBar must NEVER trigger quota fetch in safe edition
+    assert.equal(quotaCalls, 0, 'Expected hudBottomBar to never call quota API in safe edition');
     const botBar = card.querySelector('.ag-cs-hud-bottom-bar');
-    assert.ok(botBar && botBar.innerHTML.includes('65%'), `Expected bottom HUD bar to render 65% quota, got ${botBar?.innerHTML}`);
+    assert.ok(botBar, 'Expected bottom HUD bar to render local session stats');
 
     // 2. Low context (12% remaining <= 20%) flags ring, top bar & /compact button
     const ringBtn = footer.querySelector('.ag-cs-context-ring');

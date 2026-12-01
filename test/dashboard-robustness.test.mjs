@@ -117,9 +117,9 @@ test('usage-core & quota-tracker: handles flat/nested remainingFraction, true 0 
   assert.equal(flatNorm.groups.length, 2);
   assert.equal(flatNorm.groups.find((g) => g.name === 'Gemini 4 Argon').bWeek.remainingPct, 25);
 
+  // Safe edition stubs quota-tracker extractWeeklyPools to return []
   const pools = qt.extractWeeklyPools(flatPayload);
-  assert.equal(pools.length, 2);
-  assert.equal(pools.find((p) => p.bucketId === 'gemini-argon-wtu-weekly').remainingPct, 25);
+  assert.deepEqual(pools, []);
 });
 
 test('telemetry-db: bounded streaming reader handles oversized lines, extracts streamMs/P50/TPS, and computes modelsBreakdown', () => {
@@ -183,46 +183,31 @@ test('telemetry-db: bounded streaming reader handles oversized lines, extracts s
   }
 });
 
-test('ls-discovery: Windows TUN filtering, 2.34+ daemon credential, and automatic RPC recovery on 401', async () => {
+test('ls-discovery: disabled stubs perform zero process scanning, credential lookup, or LS RPC calls', async () => {
   lsDisc.resetLsDiscoveryCache();
-  const netstatText = [
-    '  TCP    198.18.0.1:41000       198.18.0.2:443         LISTENING       2001',
-    '  TCP    127.0.0.1:42000        0.0.0.0:0              LISTENING       2002',
-  ].join('\n');
-  const snap = lsDisc.parseWindowsNetstat(netstatText);
-  assert.equal(snap.ports.has(2001), false);
-  assert.ok(snap.rejectedPids.has(2001));
-  assert.deepEqual(snap.ports.get(2002), [42000]);
+  assert.deepEqual(lsDisc.parseWindowsNetstat('TCP 127.0.0.1:42000 0.0.0.0:0 LISTENING 2002'), {
+    ports: new Map(),
+    rejectedPids: new Set(),
+  });
+  assert.deepEqual(await lsDisc.discoverLsProcesses(), []);
+  assert.equal(await lsDisc.resolveDaemonCredential({ pid: process.pid }), null);
+  assert.equal(await lsDisc.discoverLiveLsEndpoint(), null);
 
-  const fakeRun = async (exe) =>
-    exe === 'netstat.exe'
-      ? { stdout: netstatText }
-      : { stdout: JSON.stringify([{ OwningProcess: 2001, LocalAddress: '127.0.0.1', LocalPort: 43001, RemoteAddress: '0.0.0.0', RemotePort: 0, State: 0 }]) };
-  const winPorts = await lsDisc.discoverWindowsPorts([2001, 2002], { run: fakeRun, probe: async () => false });
-  assert.deepEqual(winPorts.get(2001), [43001]);
-
-  // Simulate stale token -> 401 -> automatic rediscovery -> retry succeeds with new token
-  let attempts = 0;
-  const server = http.createServer((req, res) => {
-    attempts += 1;
-    if (req.headers['x-codeium-csrf-token'] !== 'fresh-token') {
-      res.writeHead(401);
-      res.end('unauthorized');
-      return;
-    }
-    res.writeHead(200, { 'content-type': 'application/json' });
-    res.end(JSON.stringify({ groups: [{ displayName: 'Gemini', buckets: [{ bucketId: 'gemini-weekly', remainingFraction: 0.8 }] }] }));
+  let serverHits = 0;
+  const server = http.createServer((_req, res) => {
+    serverHits += 1;
+    res.writeHead(200);
+    res.end('{}');
   });
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   const { port } = server.address();
   try {
-    const data = await qt.fetchLiveQuotaFromLs({
-      lsAddress: `127.0.0.1:${port}`,
-      csrfToken: 'stale-token',
-      discoverFn: async () => ({ lsAddress: `127.0.0.1:${port}`, port, csrfToken: 'fresh-token', pid: process.pid }),
-    });
-    assert.equal(attempts, 2);
-    assert.equal(qt.extractWeeklyPools(data)[0].remainingPct, 80);
+    const rpcRes = await lsDisc.callLsRpcWithRecovery('svc', 'method', {}, { lsAddress: `127.0.0.1:${port}` });
+    assert.equal(rpcRes.ok, false);
+    assert.equal(rpcRes.reason, 'ls_rpc_disabled');
+    const data = await qt.fetchLiveQuotaFromLs({ lsAddress: `127.0.0.1:${port}` });
+    assert.equal(data, null);
+    assert.equal(serverHits, 0);
   } finally {
     lsDisc.resetLsDiscoveryCache();
     await new Promise((r) => server.close(r));

@@ -1,17 +1,19 @@
-> [!CAUTION]
-> **重要风险提示：踩中风控红线的行为**
+> [!IMPORTANT]
+> **🛡️ 安全改造版说明（Safe Fork Edition · `agy-claude-style-safe`）**
 >
-> 由于 Google 近期风控加强，以下内置功能**可能导致配额消耗异常或账号封禁**，使用前请务必知悉并谨慎评估风险：
+> 本仓库 Fork 自 [0DNANCY/agy-claude-style](https://github.com/0DNANCY/agy-claude-style) `main` 分支，针对原版中可能触发 Google Antigravity 风控的高危后台调用与凭证读取逻辑进行了**彻底切断与优雅降级改造**，同时**完整保留所有界面美化、交互样式与纯本地统计功能**（内部插件 ID 仍保持 `agy-claude-style` 以兼容现有本地配置目录 `plugin_data/agy-claude-style`）：
 >
-> - **后台无条件每 60 秒轮询配额与账号状态**：[sidecars/panel/main.mjs](sidecars/panel/main.mjs) 启动侧栏 Sidecar 后，会立刻执行一次带 `forceRefresh: true` 的配额采样，之后每 60 秒自动轮询一次，且没有配置开关可以关闭。底层 [quota-tracker.mjs](sidecars/panel/lib/quota-tracker.mjs) 会通过本地 Language Server 并发调用 `RetrieveUserQuotaSummary`（强制刷新时会触发上游配额拉取）和 `GetUserStatus`（拉取账号邮箱/ID 等信息）。
-> - **前端界面也会按 25 秒间隔拉取配额**：在 [ui-runtime.js](ui-runtime.js) 中，只要开启配额圆环（`ringMode` 为 `quota`/`both`）、配额边框条、底栏 HUD 或点开浮窗的 `Quotas` 页签，就会直接调用宿主的 `retrieveUserQuotaSummary({})`。
-> - **主动读取本地进程与 Daemon 的 CSRF 凭证**：[ls-discovery.mjs](sidecars/panel/lib/ls-discovery.mjs) 会扫描本机 `language_server` 进程命令行提取 `--csrf_token`，或直接读取 `~/.gemini/antigravity/daemon/*.json` 里的 `csrfToken` 和监听端口，再附带 `x-antigravity-csrf-token` / `x-codeium-csrf-token` 请求头调用本地 LS 接口。
+> - **✅ 已彻底切断 Sidecar 后台配额轮询与本地 LS RPC**：移除 [sidecars/panel/main.mjs](sidecars/panel/main.mjs) 启动时的 `forceRefresh: true` 配额采样与每 60 秒轮询定时器；将 [quota-tracker.mjs](sidecars/panel/lib/quota-tracker.mjs) 底层对 `RetrieveUserQuotaSummary` / `GetUserStatus` 的调用及 [subagent-tree.mjs](sidecars/panel/lib/subagent-tree.mjs) 的本地 LS RPC 全部 Stub 化，不再发起任何配额或本地 LS 接口请求。
+> - **✅ 已彻底切断进程扫描与 CSRF 凭证读取**：清空 [ls-discovery.mjs](sidecars/panel/lib/ls-discovery.mjs) 中扫描本机 `language_server` 进程（`PowerShell` / `ps` / `lsof` / `/proc`）提取 `--csrf_token` 的全部逻辑，移除 [ls-discovery.mjs](sidecars/panel/lib/ls-discovery.mjs)、[updater.mjs](sidecars/panel/lib/updater.mjs)、[scripts/cli.mjs](scripts/cli.mjs)、[install.ps1](install.ps1)、[install.sh](install.sh) 中读取 `~/.gemini/antigravity/daemon/*.json` 及附带 `x-antigravity-csrf-token` / `x-codeium-csrf-token` 请求头调用本地 LS 接口的代码。
+> - **✅ 已彻底切断前端 25 秒配额拉取并优雅降级**：移除 [ui-runtime.js](ui-runtime.js) 中所有对 `retrieveUserQuotaSummary({})` 的调用与轮询逻辑；若 `ringMode` 或 `hudRimSource` 被设为 `quota` / `both`，自动回退至 `context` 上下文剩余模式；点击遥测浮窗 `Quotas` 页签仅显示多语言静态提示（“为规避风控，已禁用配额接口查询。”），不触发任何后台请求；仪表盘“当日消耗周额度”与“实时任务树”卡片同步静态降级显示。
+> - **✅ 已关闭应用内自动更新与启动检查**：[config.example.json](config.example.json) 与 [cdp.js](cdp.js) 默认设置 `autoCheckUpdate: false`，移除 Sidecar 与前端启动时的自动更新检查，并禁用 [updater.mjs](sidecars/panel/lib/updater.mjs) 的在线覆盖升级逻辑，防止后续自动更新覆盖本地安全改造。
+> - **✨ 完整保留的功能**：Studio 首页、8 套主题与自定义色板、动态本地壁纸、液态玻璃（`glassEffect`）、紧凑排版（`compactChatLayout`）、字符波纹场（`homeRipple`）、极简输入框、丝滑光标（`smoothCaret`）、三风格思考强度滑块（`effortSliderStyle`）、像素小螃蟹 `Clawd`（`mascot`）、5 语言本地化（`i18n`）、Powertools 非配额套件，以及**全部纯本地数据统计**（当前上下文剩余百分比圆环与 `/compact` 提醒、每轮 Token 徽章 `turnBadges`、基于本地对话轨迹聚合的热力图 / 模型柱状图 / 著作折算标尺）。
 
 <div align="center">
 
 <img src="assets/clawd-banner.svg" alt="AGY Claude Style — Clawd Mascot Banner" width="880" />
 
-# 🦀✨ AGY Claude Style (`agy-claude-style`)
+# 🦀✨ AGY Claude Style Safe (`agy-claude-style-safe`)
 
 **让会眨眼、会摸鱼、还能被挠痒痒的像素小螃蟹 `Clawd` 陪你在 Google Antigravity 里写代码** `(๑•̀ㅂ•́)و✧`
 
@@ -193,12 +195,12 @@ Clawd 是由 [crab-assets.js](crab-assets.js) 与 [mascot-core.js](mascot-core.j
 
 ```powershell
 # 一键安装或升级到最新版（无需 Git / 无需外部 Node.js）
-irm https://raw.githubusercontent.com/0DNANCY/agy-claude-style/main/install.ps1 | iex
+irm https://raw.githubusercontent.com/reisen0327-sudo/agy-claude-style-safe/main/install.ps1 | iex
 ```
 
 卸载插件（保留你的 `config.json` 与本地壁纸）：
 ```powershell
-& ([scriptblock]::Create((irm https://raw.githubusercontent.com/0DNANCY/agy-claude-style/main/install.ps1))) -Uninstall
+& ([scriptblock]::Create((irm https://raw.githubusercontent.com/reisen0327-sudo/agy-claude-style-safe/main/install.ps1))) -Uninstall
 ```
 
 ---
@@ -207,12 +209,12 @@ irm https://raw.githubusercontent.com/0DNANCY/agy-claude-style/main/install.ps1 
 
 ```bash
 # 一键安装或升级到最新版（无需 Git / 无需外部 Node.js）
-curl -fsSL https://raw.githubusercontent.com/0DNANCY/agy-claude-style/main/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/reisen0327-sudo/agy-claude-style-safe/main/install.sh | bash
 ```
 
 卸载插件（保留你的 `config.json` 与本地壁纸）：
 ```bash
-curl -fsSL https://raw.githubusercontent.com/0DNANCY/agy-claude-style/main/install.sh | bash -s -- --uninstall
+curl -fsSL https://raw.githubusercontent.com/reisen0327-sudo/agy-claude-style-safe/main/install.sh | bash -s -- --uninstall
 ```
 
 ---
@@ -220,8 +222,8 @@ curl -fsSL https://raw.githubusercontent.com/0DNANCY/agy-claude-style/main/insta
 ### 🧑‍💻 开发者本地 CLI / 手动克隆
 
 ```bash
-git clone https://github.com/0DNANCY/agy-claude-style.git
-cd agy-claude-style
+git clone https://github.com/reisen0327-sudo/agy-claude-style-safe.git
+cd agy-claude-style-safe
 npm run setup      # 部署并启用原生插件（npm run status 查看状态，npm run uninstall 卸载）
 ```
 
@@ -257,13 +259,13 @@ npm run setup      # 部署并启用原生插件（npm run status 查看状态�
 | `mascot` | `'crab'` \| `'off'` | `'crab'` | 🦀 输入框右上角像素螃蟹挂件 `Clawd` |
 | `logoInk` | `'accent'` \| `'foreground'` | `'accent'` | ✒️ 首页 Antigravity Logo 线条色调 |
 | `inlineStats` | `boolean` | `true` | 🍩 启用内嵌会话统计与右下角剩余用量圆环 |
-| `ringMode` | `'context'` \| `'quota'` | `'context'` | 🔋 右下角圆环显示上下文剩余或模型配额剩余 |
-| `quotaCycleMode` | `'auto'` \| `'5h'` \| `'weekly'` | `'auto'` | ⏳ 配额展示周期切换（自动择低 / 5 小时配额 / 周配额） |
+| `ringMode` | `'context'` \| `'quota'` \| `'both'` | `'context'` | 🔋 右下角圆环显示上下文剩余（Safe 版禁用配额查询，设为 `quota` / `both` 时自动回退到 `context`） |
+| `quotaCycleMode` | `'auto'` \| `'5h'` \| `'weekly'` | `'auto'` | ⏳ 保留配置键兼容性（Safe 版已禁用配额接口查询） |
 | `turnBadges` | `boolean` | `true` | 🏷️ 对话流每轮 AI 回复底部显示 Token 徽章 |
 | `hudTopBar` | `boolean` | `false` | 📏 输入框顶部上下文进度条 |
-| `hudBottomBar` | `boolean` | `false` | 📊 输入框底部详细 HUD 遥测栏（开启后同步拉取展示模型配额余量） |
+| `hudBottomBar` | `boolean` | `false` | 📊 输入框底部详细 HUD 遥测栏（Safe 版仅展示本地会话吞吐，不再拉取配额） |
 | `hudRimProgress` | `boolean` | `false` | 🌈 输入框边框环绕进度条 |
-| `hudRimSource` | `'auto'` \| `'context'` \| `'quota'` | `'auto'` | 🎯 边框进度条数据源（跟随圆环 / 上下文 / 配额） |
+| `hudRimSource` | `'auto'` \| `'context'` \| `'quota'` | `'auto'` | 🎯 边框进度条数据源（Safe 版设为 `quota` 时自动回退到 `context`） |
 | `hudFooterChip` | `boolean` | `false` | 💠 底栏剩余容量标签胶囊 |
 | `hudCompact` | `boolean` | `false` | 🧩 Token HUD 紧凑排版模式 |
 | `effortSliderStyle` | `'claude'` \| `'chatgpt'` \| `'liangwufeng'` | `'claude'` | 🎚️ 思考强度滑块浮窗风格 |
@@ -303,7 +305,7 @@ npm run setup      # 部署并启用原生插件（npm run status 查看状态�
 | `proxyForceHttp1` | `boolean` | `true` | 🔌 注入 `GODEBUG=http2client=0` 避免部分代理链路下的 HTTP/2 断流 |
 | `proxyColdStartAlert` | `boolean` | `true` | 🚨 代理未就绪导致连接异常时给出冷启动提醒 |
 | `autoRelaunchWithCdp` | `boolean` | `true` | 🔄 Antigravity 2.33.0+ 运行中未开 CDP 时自动温和重启并附加 `--remote-debugging-port=0` |
-| `autoCheckUpdate` | `boolean` | `true` | 🆕 打开控制室或外观设置时按 6 小时周期静默检查 GitHub 最新 Release（支持面板内一键热升级，CLI 可运行 `npm run check-update` / `npm run update`） |
+| `autoCheckUpdate` | `boolean` | `false` | 🔒 Safe 版默认关闭且已禁用应用内自动更新与覆盖写入，防止覆盖本地安全改造 |
 | `pollIntervalMs` | `integer`（`250`–`60000`，UI 下限 `1000`） | `2500` | ⏱️ UI 遥测轮询间隔（毫秒） |
 
 ### 🛡️ 热更新、配置合并与宿主协同安全机制
@@ -403,6 +405,7 @@ npm run uninstall
 
 本项目在设计与实现过程中参考、借鉴或整合了以下开源项目与社区贡献者代码，特此声明并致谢 🌸：
 
+- **上游项目来源（Fork 自）**：[https://github.com/0DNANCY/agy-claude-style](https://github.com/0DNANCY/agy-claude-style)
 - **项目灵感来源及部分源码来源**：[https://github.com/Nwflower/dsh-claude-style](https://github.com/Nwflower/dsh-claude-style)
 - **Codex 思考强度滑杆样式**：[https://github.com/Microqian2th/dsh-codex-effort-slider](https://github.com/Microqian2th/dsh-codex-effort-slider)
 - **梁武峰思考强度滑杆样式**：[https://github.com/mobius/dsh-performance-slider](https://github.com/mobius/dsh-performance-slider)

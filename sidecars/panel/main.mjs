@@ -575,13 +575,7 @@ async function startPanelSidecar() {
   const quotaTracker = createQuotaTracker({
     filePath: join(cdp.STATE_DIR, 'quota-daily.json'),
     ownsFn: sidecarOwner ? () => sidecarOwner.owns() : null,
-    allowRediscover: !isTestHost,
   });
-  void quotaTracker.sampleNow({ force: true });
-  const quotaTimer = setInterval(() => {
-    void quotaTracker.sampleNow({ force: false });
-  }, 60_000);
-  if (typeof quotaTimer.unref === 'function') quotaTimer.unref();
 
   if (String(process.env.ANTIGRAVITY_LS_ADDRESS || '').trim() !== 'test.invalid') {
     // Fallback check in case startPanelSidecar() was called directly without the top-level boot trigger
@@ -595,28 +589,16 @@ async function startPanelSidecar() {
     return await pricingStore.refresh({ force: true });
   }), 'POST');
 
-  app.api('/api/update/check', guardApi(async (data) => {
-    return await sharedUpdateManager.check({ force: data?.force !== false });
+  app.api('/api/update/check', guardApi(async () => {
+    return await sharedUpdateManager.check({ force: false });
   }), 'POST');
 
-  app.api('/api/update/apply', guardApi(async (data) => {
-    const res = await sharedUpdateManager.apply({
-      targetVersion: String(data?.targetVersion || ''),
-      downloadUrl: String(data?.downloadUrl || ''),
-    });
-    if (res?.ok && !res.alreadyLatest) {
-      const t = setTimeout(() => {
-        void triggerHotReloadAfterUpdate({
-          injectOnceFn: injectOnce,
-          installDir: PLUGIN_INSTALL_DIR,
-          stateDir: cdp.STATE_DIR,
-          cdpModule: cdp,
-        }).catch(() => {});
-      }, 350);
-      if (typeof t.unref === 'function') t.unref();
-      return { ...res, reloadScheduled: true };
-    }
-    return res;
+  app.api('/api/update/apply', guardApi(async () => {
+    return {
+      ok: false,
+      disabled: true,
+      error: '已禁用应用内自动更新，以防止覆盖本地安全改造。',
+    };
   }), 'POST');
 
   app.api('/api/update/open-url', guardApi(async (data) => {
@@ -629,13 +611,6 @@ async function startPanelSidecar() {
       });
     }
   }), 'POST');
-
-  if (!isTestHost && safeCall(() => cdp.readConfig()?.autoCheckUpdate !== false, true)) {
-    const autoCheckTimer = setTimeout(() => {
-      void sharedUpdateManager.check({ force: false }).catch(() => {});
-    }, 1500);
-    if (typeof autoCheckTimer.unref === 'function') autoCheckTimer.unref();
-  }
 
   app.api('/api/subagents', guardApi(async () => {
     return await fetchSubagentTree();
@@ -676,23 +651,7 @@ async function startPanelSidecar() {
       extraRequests,
       priceLookup: pricingStore.lookupPrice,
     });
-    let weeklyQuota;
-    if (data?.syncSsh) {
-      let raceTimer = null;
-      try {
-        weeklyQuota = await Promise.race([
-          quotaTracker.sampleNow({ force: true }),
-          new Promise((resolveTimeout) => {
-            raceTimer = setTimeout(() => resolveTimeout(quotaTracker.getSummary()), 2500);
-          }),
-        ]);
-      } finally {
-        if (raceTimer) clearTimeout(raceTimer);
-      }
-    } else {
-      weeklyQuota = quotaTracker.getSummary();
-      void quotaTracker.sampleNow({ force: false });
-    }
+    const weeklyQuota = quotaTracker.getSummary();
     return {
       ...dash,
       weeklyQuota,
@@ -962,7 +921,6 @@ async function startPanelSidecar() {
   const shutdown = async (reason = 'shutdown') => {
     if (shuttingDown) return;
     shuttingDown = true;
-    clearInterval(quotaTimer);
     if (watchStandbyTimer) {
       clearInterval(watchStandbyTimer);
       watchStandbyTimer = null;

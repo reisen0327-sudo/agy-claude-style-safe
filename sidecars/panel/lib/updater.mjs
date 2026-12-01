@@ -20,7 +20,6 @@ import { dirname, join, resolve, sep } from 'node:path';
 import tls from 'node:tls';
 import { promisify } from 'node:util';
 import zlib from 'node:zlib';
-import { callLsRpcWithRecovery } from './ls-discovery.mjs';
 import { isPidAlive } from './sidecar-owner.mjs';
 
 try {
@@ -29,8 +28,9 @@ try {
 
 const execFileAsync = promisify(execFile);
 
-export const REPO_OWNER = '0DNANCY';
-export const REPO_NAME = 'agy-claude-style';
+export const PLUGIN_NAME = 'agy-claude-style';
+export const REPO_OWNER = 'reisen0327-sudo';
+export const REPO_NAME = 'agy-claude-style-safe';
 export const REPO_URL = `https://github.com/${REPO_OWNER}/${REPO_NAME}`;
 export const RELEASES_PAGE_URL = `${REPO_URL}/releases`;
 export const DEFAULT_UPDATE_TTL_MS = 6 * 60 * 60 * 1000;
@@ -535,251 +535,27 @@ function parseTagFromUrl(rawUrl = '') {
 export async function checkForUpdates({
   currentVersion = '4.0.0',
   installDir = '',
-  stateDir = '',
-  cachePath = '',
-  force = false,
-  ttlMs = DEFAULT_UPDATE_TTL_MS,
-  fetchFn = globalThis.fetch,
-  proxyConfig = null,
   platform = process.platform,
-  timeoutMs = 10000,
-  apiUrl = `https://api.github.com/repos/${REPO_OWNER}/${REPO_NAME}/releases/latest`,
-  webLatestUrl = `${REPO_URL}/releases/latest`,
-  mirrorPluginUrl = `https://cdn.jsdelivr.net/gh/${REPO_OWNER}/${REPO_NAME}@main/plugin.json`,
-  allowCustomUrlForTest = false,
 } = {}) {
-  const effectiveCachePath = cachePath || (stateDir ? join(stateDir, 'update-cache.json') : '');
   const curVer = String(currentVersion || resolveInstalledVersion(installDir)).trim() || '4.0.0';
   const isGitRepo = isGitCheckoutDir(installDir);
   const installCommand = getPlatformInstallCommand(platform);
-  const cached = readUpdateCache(effectiveCachePath);
-  const now = Date.now();
-
-  if (!force && cached && Number(cached.checkedAtMs) > 0 && now - Number(cached.checkedAtMs) < ttlMs && cached.latestVersion) {
-    const hasUpdate = compareSemver(cached.latestVersion, curVer) > 0;
-    return {
-      ok: true,
-      cached: true,
-      currentVersion: curVer,
-      latestVersion: String(cached.latestVersion),
-      hasUpdate,
-      isGitRepo,
-      checkedAtMs: Number(cached.checkedAtMs),
-      releaseUrl: String(cached.releaseUrl || `${REPO_URL}/releases/tag/v${cached.latestVersion}`),
-      downloadUrl: String(cached.downloadUrl || buildDeterministicZipUrl(cached.latestVersion)),
-      releaseNotes: String(cached.releaseNotes || ''),
-      publishedAt: String(cached.publishedAt || ''),
-      source: String(cached.source || 'cache'),
-      installCommand,
-      lastError: '',
-    };
-  }
-
-  const apiTimeoutMs = Math.max(1200, Math.min(3800, Number(timeoutMs) || 3800));
-  const fallbackTimeoutMs = Math.max(1000, Math.min(3200, Number(timeoutMs) || 3200));
-
-  const probeApi = async () => {
-    try {
-      const res = await fetchRemote(
-        apiUrl,
-        { headers: { Accept: 'application/vnd.github+json' } },
-        { fetchFn, proxyConfig, allowCustomUrlForTest, timeoutMs: apiTimeoutMs }
-      );
-      if (res && res.ok) {
-        const rel = await res.json();
-        const rawTag = String(rel?.tag_name || '').trim();
-        const latestVersion = rawTag.replace(/^v/i, '');
-        if (normalizeSemver(latestVersion)) {
-          const assets = Array.isArray(rel?.assets) ? rel.assets : [];
-          const zipAsset = assets.find((a) => /^agy-claude-style-v.*\.zip$/i.test(String(a?.name || '')));
-          return {
-            ok: true,
-            resolved: {
-              latestVersion,
-              releaseUrl: String(rel?.html_url || `${REPO_URL}/releases/tag/v${latestVersion}`),
-              downloadUrl: String(zipAsset?.browser_download_url || buildDeterministicZipUrl(latestVersion)),
-              releaseNotes: buildReleaseNotesPreview(rel?.body || ''),
-              publishedAt: String(rel?.published_at || ''),
-              source: 'github-api',
-            },
-          };
-        }
-        return { ok: false, error: 'GitHub API 返回了无效版本号' };
-      }
-      return { ok: false, error: `GitHub API HTTP ${res?.status || 'ERR'}` };
-    } catch (err) {
-      return { ok: false, error: `GitHub API: ${err?.message || String(err)}` };
-    }
-  };
-
-  const probeRedirect = async () => {
-    try {
-      const res = await fetchRemote(
-        webLatestUrl,
-        { redirect: 'manual', headers: { Accept: 'text/html' } },
-        { fetchFn, proxyConfig, allowCustomUrlForTest, timeoutMs: fallbackTimeoutMs }
-      );
-      const loc = res?.headers?.get?.('location') || res?.url || '';
-      const rawTag = parseTagFromUrl(loc);
-      const latestVersion = rawTag.replace(/^v/i, '');
-      if (normalizeSemver(latestVersion)) {
-        return {
-          ok: true,
-          resolved: {
-            latestVersion,
-            releaseUrl: `${REPO_URL}/releases/tag/v${latestVersion}`,
-            downloadUrl: buildDeterministicZipUrl(latestVersion),
-            releaseNotes: '',
-            publishedAt: '',
-            source: 'github-redirect',
-          },
-        };
-      }
-      return { ok: false, error: `GitHub Release Redirect HTTP ${res?.status || 'ERR'}` };
-    } catch (err) {
-      return { ok: false, error: `GitHub Redirect: ${err?.message || String(err)}` };
-    }
-  };
-
-  const probeMirror = async () => {
-    try {
-      const res = await fetchRemote(
-        mirrorPluginUrl,
-        { headers: { Accept: 'application/json' } },
-        { fetchFn, proxyConfig, allowCustomUrlForTest, timeoutMs: fallbackTimeoutMs }
-      );
-      if (res && res.ok) {
-        const doc = await res.json();
-        const latestVersion = String(doc?.version || '').trim().replace(/^v/i, '');
-        if (normalizeSemver(latestVersion)) {
-          return {
-            ok: true,
-            resolved: {
-              latestVersion,
-              releaseUrl: `${REPO_URL}/releases/tag/v${latestVersion}`,
-              downloadUrl: buildDeterministicZipUrl(latestVersion),
-              releaseNotes: '',
-              publishedAt: '',
-              source: 'jsdelivr-mirror',
-            },
-          };
-        }
-      }
-      return { ok: false, error: `Mirror HTTP ${res?.status || 'ERR'}` };
-    } catch (err) {
-      return { ok: false, error: `Mirror: ${err?.message || String(err)}` };
-    }
-  };
-
-  let lastError = '';
-  let resolved = null;
-
-  // Hedged check: give primary GitHub API a 1500ms head start (rich release notes),
-  // then race quota-free redirect & jsDelivr mirror in parallel so worst-case stays <= 4.5s.
-  const apiPromise = probeApi();
-  let hedgeTimer = null;
-  const headStart = await Promise.race([
-    apiPromise.then((r) => ({ kind: 'api', result: r })),
-    new Promise((resolveTimer) => {
-      hedgeTimer = setTimeout(() => resolveTimer({ kind: 'hedge' }), 1400);
-      if (typeof hedgeTimer.unref === 'function') hedgeTimer.unref();
-    }),
-  ]);
-  if (hedgeTimer) clearTimeout(hedgeTimer);
-
-  if (headStart.kind === 'api' && headStart.result.ok) {
-    resolved = headStart.result.resolved;
-  } else {
-    if (headStart.kind === 'api' && headStart.result.error) {
-      lastError = headStart.result.error;
-    }
-    const candidates = [
-      ...(headStart.kind === 'hedge' ? [apiPromise] : []),
-      probeRedirect(),
-      probeMirror(),
-    ];
-    const winner = await new Promise((resolveWinner) => {
-      let pending = candidates.length;
-      let settled = false;
-      for (const p of candidates) {
-        p.then((r) => {
-          if (settled) return;
-          if (r && r.ok) {
-            settled = true;
-            resolveWinner(r);
-            return;
-          }
-          if (r?.error && !lastError) lastError = r.error;
-          pending -= 1;
-          if (pending <= 0) {
-            settled = true;
-            resolveWinner(null);
-          }
-        }).catch((err) => {
-          if (settled) return;
-          if (!lastError) lastError = err?.message || String(err);
-          pending -= 1;
-          if (pending <= 0) {
-            settled = true;
-            resolveWinner(null);
-          }
-        });
-      }
-    });
-    if (winner?.ok) resolved = winner.resolved;
-  }
-
-  if (resolved) {
-    const hasUpdate = compareSemver(resolved.latestVersion, curVer) > 0;
-    const result = {
-      ok: true,
-      cached: false,
-      currentVersion: curVer,
-      latestVersion: resolved.latestVersion,
-      hasUpdate,
-      isGitRepo,
-      checkedAtMs: Date.now(),
-      releaseUrl: resolved.releaseUrl,
-      downloadUrl: resolved.downloadUrl,
-      releaseNotes: resolved.releaseNotes,
-      publishedAt: resolved.publishedAt,
-      source: resolved.source,
-      installCommand,
-      lastError: '',
-    };
-    if (effectiveCachePath) {
-      try {
-        writeAtomicJson(effectiveCachePath, {
-          checkedAtMs: result.checkedAtMs,
-          latestVersion: result.latestVersion,
-          releaseUrl: result.releaseUrl,
-          downloadUrl: result.downloadUrl,
-          releaseNotes: result.releaseNotes,
-          publishedAt: result.publishedAt,
-          source: result.source,
-        });
-      } catch {}
-    }
-    return result;
-  }
-
-  const fallbackLatest = cached?.latestVersion ? String(cached.latestVersion) : '';
   return {
-    ok: false,
+    ok: true,
+    disabled: true,
     cached: false,
-    error: lastError || '检查更新失败，请检查网络或代理设置',
-    lastError: lastError || '检查更新失败，请检查网络或代理设置',
     currentVersion: curVer,
-    latestVersion: fallbackLatest,
-    hasUpdate: fallbackLatest ? compareSemver(fallbackLatest, curVer) > 0 : false,
+    latestVersion: curVer,
+    hasUpdate: false,
     isGitRepo,
-    checkedAtMs: Number(cached?.checkedAtMs || 0),
-    releaseUrl: String(cached?.releaseUrl || RELEASES_PAGE_URL),
-    downloadUrl: String(cached?.downloadUrl || ''),
-    releaseNotes: String(cached?.releaseNotes || ''),
-    publishedAt: String(cached?.publishedAt || ''),
-    source: 'error',
+    checkedAtMs: 0,
+    releaseUrl: RELEASES_PAGE_URL,
+    downloadUrl: '',
+    releaseNotes: '',
+    publishedAt: '',
+    source: 'disabled',
     installCommand,
+    lastError: '',
   };
 }
 
@@ -920,7 +696,7 @@ export function extractZipBufferSafe(
     files.push({ name: rel, data: e.data });
   }
 
-  if (!manifest || manifest.name !== REPO_NAME || !String(manifest.version || '').trim()) {
+  if (!manifest || manifest.name !== PLUGIN_NAME || !String(manifest.version || '').trim()) {
     throw new Error('Update archive missing valid agy-claude-style plugin.json manifest');
   }
   return { manifest, files };
@@ -947,16 +723,16 @@ function writeBinaryAtomic(destPath, data) {
 function getLegacyInstallDirForCleanup(env = process.env, platform = process.platform) {
   const testRoot = String(env?.AGY_CS_TEST_SYSTEM_ROOT || '').trim();
   if (testRoot) {
-    return join(resolve(testRoot), platform === 'win32' ? 'LegacyLocalAppData' : 'LegacyAppSupport', REPO_NAME);
+    return join(resolve(testRoot), platform === 'win32' ? 'LegacyLocalAppData' : 'LegacyAppSupport', PLUGIN_NAME);
   }
   if (platform === 'win32') {
     const local = env?.LOCALAPPDATA || join(os.homedir(), 'AppData', 'Local');
-    return join(local, REPO_NAME);
+    return join(local, PLUGIN_NAME);
   }
   if (platform === 'darwin') {
-    return join(os.homedir(), 'Library', 'Application Support', REPO_NAME);
+    return join(os.homedir(), 'Library', 'Application Support', PLUGIN_NAME);
   }
-  return join(env?.XDG_CONFIG_HOME || join(os.homedir(), '.config'), REPO_NAME);
+  return join(env?.XDG_CONFIG_HOME || join(os.homedir(), '.config'), PLUGIN_NAME);
 }
 
 export function cleanupLegacyExternalArtifacts({
@@ -1199,181 +975,15 @@ export function terminateStaleOwnedMcpHosts({
   return { killedCount: killedPids.length, killedPids };
 }
 
-export async function applyPluginUpdate({
-  installDir,
-  stateDir = '',
-  downloadUrl = '',
-  targetVersion = '',
-  allowGitOverwrite = false,
-  fetchFn = globalThis.fetch,
-  proxyConfig = null,
-  allowCustomUrlForTest = false,
-  timeoutMs = 45000,
-  env = process.env,
-} = {}) {
-  const resolvedInstallDir = resolve(installDir || '');
-  if (!resolvedInstallDir) throw new Error('Missing plugin install directory');
-
-  if (isGitCheckoutDir(resolvedInstallDir) && !allowGitOverwrite) {
-    return {
-      ok: false,
-      isGitRepo: true,
-      error: '当前插件目录为 Git 开发仓库，为保护本地源码修改，请使用 git pull && npm run setup 更新。',
-    };
-  }
-
-  const previousVersion = resolveInstalledVersion(resolvedInstallDir);
-  let resolvedUrl = String(downloadUrl || '').trim();
-  let checkInfo = null;
-
-  if (!resolvedUrl) {
-    checkInfo = await checkForUpdates({
-      currentVersion: previousVersion,
-      installDir: resolvedInstallDir,
-      stateDir,
-      force: true,
-      fetchFn,
-      proxyConfig,
-      allowCustomUrlForTest,
-    });
-    if (!checkInfo.ok) {
-      return { ok: false, error: checkInfo.error || '无法获取最新版本下载地址' };
-    }
-    if (!checkInfo.hasUpdate && !targetVersion) {
-      return {
-        ok: true,
-        alreadyLatest: true,
-        previousVersion,
-        updatedVersion: checkInfo.currentVersion,
-        fileCount: 0,
-        prunedCount: 0,
-        legacyCleaned: 0,
-      };
-    }
-    resolvedUrl = targetVersion ? buildDeterministicZipUrl(targetVersion) : checkInfo.downloadUrl;
-  }
-
-  const res = await fetchRemote(
-    resolvedUrl,
-    { headers: { Accept: 'application/octet-stream, application/zip, */*' } },
-    { fetchFn, proxyConfig, allowCustomUrlForTest, timeoutMs }
-  );
-  if (!res || !res.ok) {
-    throw new Error(`下载更新包失败: HTTP ${res?.status || 'ERR'}`);
-  }
-  const arrBuf = await res.arrayBuffer();
-  const zipBuf = Buffer.from(arrBuf);
-  const { manifest, files } = extractZipBufferSafe(zipBuf);
-
-  mkdirSync(resolvedInstallDir, { recursive: true });
-  const installRootPrefix = resolvedInstallDir.endsWith(sep) ? resolvedInstallDir : `${resolvedInstallDir}${sep}`;
-  const validRelPaths = new Set();
-  for (const entry of files) {
-    const destPath = resolve(resolvedInstallDir, entry.name);
-    if (!destPath.startsWith(installRootPrefix)) {
-      throw new Error(`Unsafe target path rejected: ${entry.name}`);
-    }
-    writeBinaryAtomic(destPath, entry.data);
-    validRelPaths.add(entry.name);
-  }
-
-  const legacyRes = cleanupLegacyExternalArtifacts({
-    installDir: resolvedInstallDir,
-    stateDir,
-    env,
-  });
-  const pruneRes = pruneStalePluginFiles(resolvedInstallDir, validRelPaths);
-
-  if (stateDir) {
-    mkdirSync(stateDir, { recursive: true });
-    const activeCfgPath = join(stateDir, 'config.json');
-    const exampleCfgPath = join(resolvedInstallDir, 'config.example.json');
-    if (!existsSync(activeCfgPath) && existsSync(exampleCfgPath)) {
-      try { copyFileSync(exampleCfgPath, activeCfgPath); } catch {}
-    }
-    try {
-      writeAtomicJson(join(stateDir, 'update-cache.json'), {
-        checkedAtMs: Date.now(),
-        latestVersion: String(manifest.version),
-        releaseUrl: `${REPO_URL}/releases/tag/v${String(manifest.version).replace(/^v/i, '')}`,
-        downloadUrl: resolvedUrl,
-        releaseNotes: checkInfo?.releaseNotes || '',
-        publishedAt: checkInfo?.publishedAt || '',
-        source: 'applied',
-        updatedAtMs: Date.now(),
-      });
-    } catch {}
-  }
-
+export async function applyPluginUpdate() {
   return {
-    ok: true,
-    alreadyLatest: false,
-    previousVersion,
-    updatedVersion: String(manifest.version),
-    fileCount: files.length,
-    prunedCount: pruneRes.prunedCount,
-    legacyCleanedCount: legacyRes.count,
-    installDir: resolvedInstallDir,
+    ok: false,
+    disabled: true,
+    error: '已禁用应用内自动更新与覆盖写入，以保护本地安全改造。',
   };
 }
 
-function callDaemonRpcLoopback(daemon, method, body, timeoutMs = 2500) {
-  return new Promise((resolvePromise) => {
-    const payload = JSON.stringify(body || {});
-    const req = http.request(
-      {
-        hostname: '127.0.0.1',
-        port: Number(daemon.httpPort),
-        path: `/exa.language_server_pb.LanguageServerService/${method}`,
-        method: 'POST',
-        agent: false,
-        timeout: timeoutMs,
-        headers: {
-          'Content-Type': 'application/json',
-          'Connect-Protocol-Version': '1',
-          'x-codeium-csrf-token': daemon.csrfToken,
-          'x-antigravity-csrf-token': daemon.csrfToken,
-          'Content-Length': Buffer.byteLength(payload),
-        },
-      },
-      (res) => {
-        try { res.resume(); } catch {}
-        resolvePromise(res.statusCode >= 200 && res.statusCode < 300);
-      }
-    );
-    req.on('timeout', () => {
-      try { req.destroy(); } catch {}
-      resolvePromise(false);
-    });
-    req.on('error', () => resolvePromise(false));
-    req.end(payload);
-  });
-}
-
-function discoverDaemonRecords(env = process.env) {
-  const testRoot = String(env.AGY_CS_TEST_SYSTEM_ROOT || '').trim();
-  if (testRoot) return [];
-  const geminiDir = String(env.ANTIGRAVITY_GEMINI_DIR || '').trim() || join(os.homedir(), '.gemini');
-  const daemonDir = join(geminiDir, 'antigravity', 'daemon');
-  if (!existsSync(daemonDir)) return [];
-  const out = [];
-  for (const name of readdirSync(daemonDir)) {
-    if (!name.endsWith('.json')) continue;
-    try {
-      const doc = JSON.parse(readFileSync(join(daemonDir, name), 'utf8'));
-      const pid = Number(doc?.pid);
-      const httpPort = Number(doc?.httpPort);
-      const csrfToken = String(doc?.csrfToken || '').trim();
-      if (Number.isInteger(pid) && pid > 0 && Number.isInteger(httpPort) && httpPort > 0 && csrfToken && isPidAlive(pid)) {
-        out.push({ pid, httpPort, csrfToken });
-      }
-    } catch {}
-  }
-  return out;
-}
-
 export async function triggerHotReloadAfterUpdate({
-  env = process.env,
   injectOnceFn = null,
   installDir = '',
   stateDir = '',
@@ -1386,41 +996,6 @@ export async function triggerHotReloadAfterUpdate({
     cdpModule,
   });
 
-  let lsReloaded = false;
-  const disableBody = {
-    plugins: { [REPO_NAME]: { enabled: false } },
-    sidecars: { [`${REPO_NAME}/panel`]: { enabled: false } },
-  };
-  const enableBody = {
-    plugins: { [REPO_NAME]: { enabled: true } },
-    sidecars: { [`${REPO_NAME}/panel`]: { enabled: true } },
-  };
-
-  const daemons = discoverDaemonRecords(env);
-  if (daemons.length > 0) {
-    let disabledAny = false;
-    for (const d of daemons) {
-      if (await callDaemonRpcLoopback(d, 'JetboxWriteState', disableBody)) disabledAny = true;
-    }
-    if (disabledAny) await new Promise((r) => setTimeout(r, 350));
-    for (const d of daemons) {
-      if (await callDaemonRpcLoopback(d, 'JetboxWriteState', enableBody)) lsReloaded = true;
-    }
-  }
-
-  if (!lsReloaded && String(env.ANTIGRAVITY_LS_ADDRESS || '').trim() !== 'test.invalid') {
-    try {
-      const dis = await callLsRpcWithRecovery('exa.language_server_pb.LanguageServerService', 'JetboxWriteState', disableBody, {
-        timeoutMs: 2000,
-      });
-      if (dis?.ok) await new Promise((r) => setTimeout(r, 350));
-      const en = await callLsRpcWithRecovery('exa.language_server_pb.LanguageServerService', 'JetboxWriteState', enableBody, {
-        timeoutMs: 2000,
-      });
-      if (en?.ok) lsReloaded = true;
-    } catch {}
-  }
-
   let reinjected = false;
   if (typeof injectOnceFn === 'function') {
     try {
@@ -1430,8 +1005,8 @@ export async function triggerHotReloadAfterUpdate({
   }
 
   return {
-    ok: lsReloaded || reinjected,
-    lsReloaded,
+    ok: reinjected,
+    lsReloaded: false,
     reinjected,
     killedStaleHosts: staleRes.killedCount,
   };
@@ -1475,17 +1050,8 @@ export async function openExternalReleaseUrl(
 export function createUpdateManager({
   getCurrentVersion,
   installDir,
-  stateDir,
-  readConfigFn = null,
-  fetchFn = globalThis.fetch,
-  ttlMs = DEFAULT_UPDATE_TTL_MS,
   platform = process.platform,
 } = {}) {
-  const cachePath = stateDir ? join(stateDir, 'update-cache.json') : '';
-  let inflightCheck = null;
-  let inflightApply = null;
-  let lastSnapshot = null;
-
   const readCurrentVer = () => {
     try {
       const v = typeof getCurrentVersion === 'function' ? getCurrentVersion() : '';
@@ -1498,104 +1064,36 @@ export function createUpdateManager({
     const curVer = readCurrentVer();
     const isGitRepo = isGitCheckoutDir(installDir);
     const installCommand = getPlatformInstallCommand(platform);
-    const cached = readUpdateCache(cachePath);
-    const base = lastSnapshot || cached;
-    if (!base) {
-      return {
-        ok: true,
-        checking: Boolean(inflightCheck),
-        updating: Boolean(inflightApply),
-        currentVersion: curVer,
-        latestVersion: '',
-        hasUpdate: false,
-        isGitRepo,
-        checkedAtMs: 0,
-        releaseUrl: RELEASES_PAGE_URL,
-        downloadUrl: '',
-        releaseNotes: '',
-        publishedAt: '',
-        source: 'none',
-        installCommand,
-        lastError: '',
-      };
-    }
-    const latestVersion = String(base.latestVersion || '');
     return {
-      ok: base.ok !== false,
-      checking: Boolean(inflightCheck),
-      updating: Boolean(inflightApply),
+      ok: true,
+      disabled: true,
+      checking: false,
+      updating: false,
       currentVersion: curVer,
-      latestVersion,
-      hasUpdate: latestVersion ? compareSemver(latestVersion, curVer) > 0 : false,
+      latestVersion: curVer,
+      hasUpdate: false,
       isGitRepo,
-      checkedAtMs: Number(base.checkedAtMs || 0),
-      releaseUrl: String(base.releaseUrl || RELEASES_PAGE_URL),
-      downloadUrl: String(base.downloadUrl || (latestVersion ? buildDeterministicZipUrl(latestVersion) : '')),
-      releaseNotes: String(base.releaseNotes || ''),
-      publishedAt: String(base.publishedAt || ''),
-      source: String(base.source || 'cache'),
+      checkedAtMs: 0,
+      releaseUrl: RELEASES_PAGE_URL,
+      downloadUrl: '',
+      releaseNotes: '',
+      publishedAt: '',
+      source: 'disabled',
       installCommand,
-      lastError: String(base.lastError || ''),
+      lastError: '',
     };
   }
 
-  async function check({ force = false } = {}) {
-    if (inflightCheck) return inflightCheck;
-    inflightCheck = (async () => {
-      const cfg = typeof readConfigFn === 'function' ? readConfigFn() : null;
-      const res = await checkForUpdates({
-        currentVersion: readCurrentVer(),
-        installDir,
-        stateDir,
-        cachePath,
-        force,
-        ttlMs,
-        fetchFn,
-        proxyConfig: cfg,
-        platform,
-      });
-      lastSnapshot = res;
-      return { ...res, checking: false, updating: Boolean(inflightApply) };
-    })();
-    try {
-      return await inflightCheck;
-    } finally {
-      inflightCheck = null;
-    }
+  async function check() {
+    return getStatusSnapshot();
   }
 
-  async function apply({ targetVersion = '', downloadUrl = '' } = {}) {
-    if (inflightApply) return inflightApply;
-    inflightApply = (async () => {
-      const cfg = typeof readConfigFn === 'function' ? readConfigFn() : null;
-      const snap = getStatusSnapshot();
-      const chosenUrl = String(downloadUrl || (targetVersion ? buildDeterministicZipUrl(targetVersion) : snap.downloadUrl) || '');
-      const res = await applyPluginUpdate({
-        installDir,
-        stateDir,
-        downloadUrl: chosenUrl,
-        targetVersion: targetVersion || snap.latestVersion,
-        fetchFn,
-        proxyConfig: cfg,
-      });
-      if (res.ok && res.updatedVersion) {
-        lastSnapshot = {
-          ...snap,
-          ok: true,
-          currentVersion: res.updatedVersion,
-          latestVersion: res.updatedVersion,
-          hasUpdate: false,
-          checkedAtMs: Date.now(),
-          lastError: '',
-        };
-      }
-      return res;
-    })();
-    try {
-      return await inflightApply;
-    } finally {
-      inflightApply = null;
-    }
+  async function apply() {
+    return {
+      ok: false,
+      disabled: true,
+      error: '已禁用应用内自动更新与覆盖写入，以保护本地安全改造。',
+    };
   }
 
   return {

@@ -117,7 +117,7 @@ const DEFAULT_CONFIG = {
   proxyForceHttp1: true,
   proxyColdStartAlert: true,
   autoRelaunchWithCdp: true,
-  autoCheckUpdate: true,
+  autoCheckUpdate: false,
   pollIntervalMs: 2500,
 };
 

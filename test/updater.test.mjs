@@ -67,244 +67,54 @@ test('extractZipBufferSafe strips single root dir, validates manifest, and rejec
   assert.throws(() => extractZipBufferSafe(wrongManifestZip), /missing valid agy-claude-style plugin\.json/);
 });
 
-test('checkForUpdates handles GitHub API, 403 rate-limit 302 redirect fallback, and 6h cache', async () => {
-  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'agy-cs-upd-chk-'));
-  try {
-    const cachePath = path.join(tmpDir, 'update-cache.json');
-    let apiCalls = 0;
-
-    // 1. Primary GitHub API success + cache reuse
-    const res1 = await checkForUpdates({
-      currentVersion: '4.0.0',
-      cachePath,
-      force: true,
-      fetchFn: async () => {
-        apiCalls += 1;
-        return {
-          ok: true,
-          status: 200,
-          async json() {
-            return {
-              tag_name: 'v4.2.0',
-              html_url: 'https://github.com/0DNANCY/agy-claude-style/releases/tag/v4.2.0',
-              body: 'Added auto update check',
-              published_at: '2026-11-28T10:00:00Z',
-              assets: [
-                {
-                  name: 'agy-claude-style-v4.2.0.zip',
-                  browser_download_url: 'https://github.com/0DNANCY/agy-claude-style/releases/download/v4.2.0/agy-claude-style-v4.2.0.zip',
-                },
-              ],
-            };
-          },
-        };
-      },
-    });
-    assert.equal(res1.ok, true);
-    assert.equal(res1.hasUpdate, true);
-    assert.equal(res1.latestVersion, '4.2.0');
-    assert.equal(res1.source, 'github-api');
-    assert.equal(apiCalls, 1);
-
-    const resCached = await checkForUpdates({
-      currentVersion: '4.0.0',
-      cachePath,
-      force: false,
-      fetchFn: async () => {
-        apiCalls += 1;
-        throw new Error('Should not hit network while cache is fresh');
-      },
-    });
-    assert.equal(resCached.cached, true);
-    assert.equal(resCached.latestVersion, '4.2.0');
-    assert.equal(apiCalls, 1);
-
-    // 2. GitHub API 403 fallback to 302 web redirect
-    const resFallback = await checkForUpdates({
-      currentVersion: '4.0.0',
-      cachePath,
-      force: true,
-      fetchFn: async (url) => {
-        if (String(url).includes('api.github.com')) {
-          return { ok: false, status: 403 };
-        }
-        if (String(url).includes('/releases/latest')) {
-          return {
-            ok: false,
-            status: 302,
-            headers: {
-              get: (k) => (k.toLowerCase() === 'location' ? 'https://github.com/0DNANCY/agy-claude-style/releases/tag/v4.3.1' : null),
-            },
-          };
-        }
-        return { ok: false, status: 404 };
-      },
-    });
-    assert.equal(resFallback.ok, true);
-    assert.equal(resFallback.source, 'github-redirect');
-    assert.equal(resFallback.latestVersion, '4.3.1');
-    assert.equal(
-      resFallback.downloadUrl,
-      'https://github.com/0DNANCY/agy-claude-style/releases/download/v4.3.1/agy-claude-style-v4.3.1.zip'
-    );
-  } finally {
-    fs.rmSync(tmpDir, { recursive: true, force: true });
-  }
-});
-
-test('applyPluginUpdate & CLI check-update/update upgrade sandboxed plugin while preserving config and wallpapers', async () => {
-  const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'agy-cs-upd-e2e-'));
-  const env = { ...process.env, AGY_CS_TEST_SYSTEM_ROOT: tmpRoot };
-  const pluginDir = path.join(tmpRoot, '.gemini', 'config', 'plugins', 'agy-claude-style');
-  const dataDir = path.join(tmpRoot, '.gemini', 'antigravity', 'plugin_data', 'agy-claude-style');
-  const wallpapersDir = path.join(dataDir, 'wallpapers');
-  const cfgPath = path.join(dataDir, 'config.json');
-
-  // Build synthetic v9.9.9 release archive from current payload with bumped version
-  const payload = collectPluginPayloadFiles(path.resolve(__dirname, '..')).map((entry) => {
-    if (entry.name === 'plugin.json') {
-      const pj = JSON.parse(entry.data.toString('utf8'));
-      pj.version = '9.9.9';
-      return { name: entry.name, data: Buffer.from(JSON.stringify(pj, null, 2) + '\n', 'utf8') };
-    }
-    return entry;
-  });
-  const releaseZip = buildZip(payload);
-
-  const server = http.createServer((req, res) => {
-    if (req.url === '/releases/latest') {
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(
-        JSON.stringify({
-          tag_name: 'v9.9.9',
-          html_url: 'https://github.com/0DNANCY/agy-claude-style/releases/tag/v9.9.9',
-          body: 'Test v9.9.9 release',
-          assets: [
-            {
-              name: 'agy-claude-style-v9.9.9.zip',
-              browser_download_url: `http://127.0.0.1:${server.address().port}/agy-claude-style-v9.9.9.zip`,
-            },
-          ],
-        })
-      );
-      return;
-    }
-    if (req.url === '/agy-claude-style-v9.9.9.zip') {
-      res.writeHead(200, { 'Content-Type': 'application/zip' });
-      res.end(releaseZip);
-      return;
-    }
-    res.writeHead(404);
-    res.end();
-  });
-
-  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
-  const baseUrl = `http://127.0.0.1:${server.address().port}`;
-
-  try {
-    await runInstall({}, env);
-    fs.writeFileSync(cfgPath, JSON.stringify({ palette: 'claude', autoCheckUpdate: true }, null, 2), 'utf8');
-    fs.mkdirSync(wallpapersDir, { recursive: true });
-    fs.writeFileSync(path.join(wallpapersDir, 'wp-keep.png'), Buffer.from([1, 2, 3, 4]));
-    // Seed legacy external binaries, legacy dir, and stale plugin files
-    fs.writeFileSync(path.join(dataDir, 'agy-claude-style-uninstaller.exe'), Buffer.from('old-exe'));
-    fs.writeFileSync(path.join(pluginDir, 'obsolete-old.js'), '// stale');
-    fs.writeFileSync(path.join(pluginDir, 'watch.bat'), '@echo off');
-    const legacyDir = path.join(
-      tmpRoot,
-      process.platform === 'win32' ? 'LegacyLocalAppData' : 'LegacyAppSupport',
-      'agy-claude-style'
-    );
-    fs.mkdirSync(legacyDir, { recursive: true });
-    fs.writeFileSync(path.join(legacyDir, 'old-watcher.exe'), 'legacy');
-
-    const chk = await runCheckUpdate({ apiUrl: `${baseUrl}/releases/latest` }, env);
-    assert.equal(chk.ok, true);
-    assert.equal(chk.hasUpdate, true);
-    assert.equal(chk.latestVersion, '9.9.9');
-
-    const upd = await runUpdate(
-      {
-        apiUrl: `${baseUrl}/releases/latest`,
-        downloadUrl: `${baseUrl}/agy-claude-style-v9.9.9.zip`,
-      },
-      env
-    );
-    assert.equal(upd.ok, true);
-    assert.equal(upd.previousVersion, cdp.PLUGIN_VERSION);
-    assert.equal(upd.updatedVersion, '9.9.9');
-    assert.ok(upd.prunedCount >= 1);
-    assert.ok(upd.legacyCleanedCount >= 2);
-
-    const installedManifest = JSON.parse(fs.readFileSync(path.join(pluginDir, 'plugin.json'), 'utf8'));
-    assert.equal(installedManifest.version, '9.9.9');
-    const keptCfg = JSON.parse(fs.readFileSync(cfgPath, 'utf8'));
-    assert.equal(keptCfg.palette, 'claude');
-    assert.ok(fs.existsSync(path.join(wallpapersDir, 'wp-keep.png')));
-    assert.equal(fs.existsSync(path.join(pluginDir, 'obsolete-old.js')), false);
-    assert.equal(fs.existsSync(path.join(pluginDir, 'watch.bat')), false);
-    assert.equal(fs.existsSync(path.join(dataDir, 'agy-claude-style-uninstaller.exe')), false);
-    assert.equal(fs.existsSync(legacyDir), false);
-
-    // Verify .git directory protection
-    fs.mkdirSync(path.join(pluginDir, '.git'), { recursive: true });
-    const gitBlocked = await applyPluginUpdate({
-      installDir: pluginDir,
-      stateDir: dataDir,
-      downloadUrl: `${baseUrl}/agy-claude-style-v9.9.9.zip`,
-      allowCustomUrlForTest: true,
-    });
-    assert.equal(gitBlocked.ok, false);
-    assert.equal(gitBlocked.isGitRepo, true);
-
-    // Verify manager deduplicates & tracks updated version
-    const mgr = createUpdateManager({
-      getCurrentVersion: () => '4.0.0',
-      installDir: tmpRoot,
-      stateDir: dataDir,
-      fetchFn: async () => ({
-        ok: true,
-        status: 200,
-        async json() {
-          return { tag_name: 'v4.0.0', assets: [] };
-        },
-      }),
-    });
-    const mgrRes = await mgr.check({ force: true });
-    assert.equal(mgrRes.hasUpdate, false);
-  } finally {
-    await new Promise((r) => server.close(r));
-    fs.rmSync(tmpRoot, { recursive: true, force: true });
-  }
-});
-
-test('hedged checkForUpdates completes fast (<2.5s) when GitHub API stalls while mirror responds', async () => {
-  const started = Date.now();
+test('checkForUpdates, applyPluginUpdate, and createUpdateManager are disabled in safe edition', async () => {
+  let networkCalls = 0;
   const res = await checkForUpdates({
-    currentVersion: '4.0.0',
+    currentVersion: '4.1.0',
     force: true,
-    timeoutMs: 3200,
-    fetchFn: async (url) => {
-      if (String(url).includes('api.github.com')) {
-        await new Promise((r) => setTimeout(r, 6000));
-        return { ok: false, status: 504 };
-      }
-      if (String(url).includes('cdn.jsdelivr.net')) {
-        return {
-          ok: true,
-          status: 200,
-          async json() {
-            return { name: 'agy-claude-style', version: '4.5.0' };
-          },
-        };
-      }
-      return { ok: false, status: 500 };
+    fetchFn: async () => {
+      networkCalls += 1;
+      throw new Error('Must not make network calls when auto-update is disabled');
     },
   });
-  const elapsed = Date.now() - started;
   assert.equal(res.ok, true);
-  assert.equal(res.latestVersion, '4.5.0');
-  assert.equal(res.hasUpdate, true);
-  assert.equal(res.source, 'jsdelivr-mirror');
-  assert.ok(elapsed < 2600, `Expected hedged check <2.6s, took ${elapsed}ms`);
+  assert.equal(res.disabled, true);
+  assert.equal(res.hasUpdate, false);
+  assert.equal(res.source, 'disabled');
+  assert.equal(networkCalls, 0);
+
+  const applyRes = await applyPluginUpdate({
+    installDir: path.resolve(__dirname, '..'),
+    downloadUrl: 'https://github.com/reisen0327-sudo/agy-claude-style-safe/releases/download/v9.9.9/agy-claude-style-v9.9.9.zip',
+  });
+  assert.equal(applyRes.ok, false);
+  assert.equal(applyRes.disabled, true);
+
+  const mgr = createUpdateManager({
+    getCurrentVersion: () => '4.1.0',
+    installDir: path.resolve(__dirname, '..'),
+  });
+  assert.equal(mgr.getStatusSnapshot().disabled, true);
+  assert.equal(mgr.getStatusSnapshot().hasUpdate, false);
+  assert.equal((await mgr.check({ force: true })).disabled, true);
+  assert.equal((await mgr.apply()).ok, false);
+});
+
+test('CLI check-update and update respect disabled in-app updater without overwriting local plugin', async () => {
+  const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'agy-cs-upd-safe-'));
+  const env = { ...process.env, AGY_CS_TEST_SYSTEM_ROOT: tmpRoot };
+  try {
+    await runInstall({}, env);
+    const chk = await runCheckUpdate({}, env);
+    assert.equal(chk.ok, true);
+    assert.equal(chk.disabled, true);
+    assert.equal(chk.hasUpdate, false);
+
+    const upd = await runUpdate({}, env);
+    assert.equal(upd.ok, true);
+    assert.equal(upd.alreadyLatest, true);
+    assert.equal(upd.updatedVersion, cdp.PLUGIN_VERSION);
+  } finally {
+    fs.rmSync(tmpRoot, { recursive: true, force: true });
+  }
 });

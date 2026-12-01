@@ -504,36 +504,12 @@ async function createWatchController({
                 return await mod.openExternalReleaseUrl(value.url || '');
               }
               if (action === 'check') {
-                return await mgr.check({ force: value.force !== false });
-              }
-              if (action === 'apply') {
-                const res = await mgr.apply({
-                  targetVersion: String(value.targetVersion || ''),
-                  downloadUrl: String(value.downloadUrl || ''),
-                });
-                if (res?.ok && !res.alreadyLatest) {
-                  const t = setTimeout(() => {
-                    void mod
-                      .triggerHotReloadAfterUpdate({
-                        injectOnceFn: injectOnce,
-                        installDir: __dirname,
-                        stateDir: cdpApi.STATE_DIR,
-                        cdpModule: cdpApi,
-                      })
-                      .catch(() => {});
-                  }, 350);
-                  if (typeof t.unref === 'function') t.unref();
-                  return { ...res, reloadScheduled: true };
-                }
-                return res;
-              }
-              const snap = mgr.getStatusSnapshot();
-              if (
-                cdpApi.readConfig().autoCheckUpdate !== false &&
-                (!snap.checkedAtMs || Date.now() - snap.checkedAtMs >= mod.DEFAULT_UPDATE_TTL_MS)
-              ) {
                 return await mgr.check({ force: false });
               }
+              if (action === 'apply') {
+                return await mgr.apply();
+              }
+              const snap = mgr.getStatusSnapshot();
               return { ok: true, ...snap };
             })()
               .then((res) => {

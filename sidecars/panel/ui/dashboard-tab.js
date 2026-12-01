@@ -256,6 +256,11 @@
       }
 
       if (labelEl) labelEl.textContent = selectedHeatDate ? `当日消耗周额度 · 今日` : '当日消耗周额度';
+      if (wq.disabled || wq.reason === 'quota_disabled') {
+        poolsEl.innerHTML = '<span class="kpi-val" style="font-size:13px;color:var(--muted-fg);">已禁用配额查询</span>';
+        subEl.textContent = '为规避风控，已禁用配额接口查询';
+        return;
+      }
       if (!wq.available || !Array.isArray(wq.pools) || wq.pools.length === 0) {
         poolsEl.innerHTML = '<span class="kpi-val" style="font-size:13.5px;color:var(--muted-fg);">暂无周额度数据</span>';
         subEl.textContent = '仅订阅配额模式可用';
@@ -780,6 +785,11 @@
       const sumEl = document.getElementById('subagent-summary');
       if (!listEl || !sumEl) return;
       if (!tree || !tree.available) {
+        if (tree?.disabled || tree?.reason === 'ls_rpc_disabled') {
+          sumEl.textContent = '已禁用 LS 接口';
+          listEl.innerHTML = '<div style="text-align:center;color:var(--muted-fg);padding:8px 0;font-size:11px;">为规避风控，已禁用本地 Language Server 实时接口调用</div>';
+          return;
+        }
         sumEl.textContent = '未连接 LS';
         listEl.innerHTML = '<div style="text-align:center;color:var(--muted-fg);padding:8px 0;font-size:11px;">暂未连接到 Language Server，无法读取实时任务树</div>';
         return;

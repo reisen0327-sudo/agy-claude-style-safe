@@ -648,52 +648,17 @@
 
     function renderUpdateSection(upd, t) {
       if (upd) latestUpdateState = upd;
-      const state = upd || latestUpdateState;
       const checkBtn = document.getElementById('btn-check-update');
       if (checkBtn) {
-        checkBtn.disabled = updateCheckBusy || updateApplyBusy;
-        checkBtn.classList.toggle('is-has-update', Boolean(state?.hasUpdate));
-        if (updateCheckBusy) {
-          checkBtn.textContent = t.checkingUpdate;
-        } else if (state?.hasUpdate && state.latestVersion) {
-          checkBtn.textContent = t.updateFoundChip(state.latestVersion);
-        } else if (state?.checkedAtMs && state?.ok !== false) {
-          checkBtn.textContent = t.upToDate;
-        } else {
-          checkBtn.textContent = t.btnCheckUpdate;
-        }
+        checkBtn.disabled = true;
+        checkBtn.classList.remove('is-has-update');
+        checkBtn.textContent = app.getLang && app.getLang() === 'en' ? 'Updates Disabled' : '更新已禁用';
       }
 
       const banner = document.getElementById('update-banner');
-      if (!banner) return;
-      const showBanner = Boolean(state?.hasUpdate && state?.latestVersion && dismissedUpdateVer !== state.latestVersion);
-      banner.classList.toggle('show', showBanner);
-      if (!showBanner) return;
-
-      const titleEl = document.getElementById('update-banner-title');
-      if (titleEl) {
-        titleEl.textContent = t.updateBannerTitle(state.currentVersion || '4.0.0', state.latestVersion);
+      if (banner) {
+        banner.classList.remove('show');
       }
-      const notesEl = document.getElementById('update-banner-notes');
-      if (notesEl) {
-        if (state.isGitRepo) {
-          notesEl.textContent = t.updateBannerGitHint;
-        } else {
-          notesEl.textContent = state.releaseNotes || t.updateBannerNoNotes;
-        }
-      }
-      const applyBtn = document.getElementById('btn-update-apply');
-      if (applyBtn) {
-        applyBtn.style.display = state.isGitRepo ? 'none' : '';
-        applyBtn.disabled = updateApplyBusy || updateCheckBusy;
-        applyBtn.textContent = updateApplyBusy ? t.updatingNow : t.btnUpdateApply;
-      }
-      const copyBtn = document.getElementById('btn-update-copy');
-      if (copyBtn) copyBtn.textContent = t.btnCopyCmd;
-      const openBtn = document.getElementById('btn-update-open');
-      if (openBtn) openBtn.textContent = t.btnOpenRelease;
-      const dismissBtn = document.getElementById('btn-update-dismiss');
-      if (dismissBtn) dismissBtn.textContent = t.btnUpdateDismiss;
     }
 
     async function copyTextSafe(text) {

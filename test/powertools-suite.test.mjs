@@ -527,216 +527,23 @@ test('branch-edit: builds Antigravity forkConversation payload with sourceCascad
   assert.equal(branchEdit.isSubagentForkUnsupportedError(new Error('network timeout')), false);
 });
 
-test('quota-tracker: tracks local-only weekly burn, ignores other-host/cross-day drops, handles 100% reset, and isolates accounts', async () => {
+test('quota-tracker: disabled stubs return safe placeholder summary and never perform LS quota RPCs', async () => {
   const qt = await import('../sidecars/panel/lib/quota-tracker.mjs');
-  const rawQuota = {
-    groups: [
-      {
-        displayName: 'Gemini Pro',
-        buckets: [
-          { window: '5h', remainingFraction: 0.9, resetTime: '2026-11-24T15:00:00Z' },
-          { window: 'weekly', remainingFraction: 0.8, resetTime: '2026-11-28T00:00:00Z' },
-        ],
-      },
-      {
-        displayName: 'Claude',
-        buckets: [
-          { window: 'weekly', remaining: { case: 'remainingFraction', value: 0.65 }, resetTime: '2026-11-28T00:00:00Z' },
-        ],
-      },
-    ],
-  };
+  assert.deepEqual(qt.extractWeeklyPools({ groups: [] }), []);
+  assert.equal(await qt.fetchLiveQuotaFromLs(), null);
+  assert.deepEqual(await qt.fetchLiveUserAccountFromLs(), { accountKey: 'default', accountLabel: '' });
 
-  const pools1 = qt.extractWeeklyPools(rawQuota);
-  assert.equal(pools1.length, 2);
-  assert.equal(pools1[0].name, 'Gemini Pro');
-  assert.equal(pools1[0].remainingPct, 80);
-  assert.equal(pools1[1].name, 'Claude');
-  assert.equal(pools1[1].remainingPct, 65);
+  const tracker = qt.createQuotaTracker();
+  const s1 = await tracker.sampleNow();
+  assert.equal(s1.available, false);
+  assert.equal(s1.disabled, true);
+  assert.equal(s1.reason, 'quota_disabled');
+  assert.deepEqual(s1.pools, []);
 
-  const acctA = { accountKey: 'acct_alpha', accountLabel: 'al***@gmail.com' };
-  const acctB = { accountKey: 'acct_beta', accountLabel: 'be***@gmail.com' };
-
-  const day1Night = new Date(2026, 10, 23, 22, 0, 0).getTime();
-  let store = qt.createEmptyStore();
-  ({ store } = qt.recordQuotaSample(store, pools1, day1Night, acctA));
-
-  // Next morning: overnight drop 80 -> 74 (e.g. burned on another host) must NOT carry over into today
-  const day2Morning = new Date(2026, 10, 24, 9, 0, 0).getTime();
-  const pools2 = [
-    { name: 'Gemini Pro', remainingPct: 74, resetSec: pools1[0].resetSec },
-    { name: 'Claude', remainingPct: 65, resetSec: pools1[1].resetSec },
-  ];
-  ({ store } = qt.recordQuotaSample(store, pools2, day2Morning, acctA));
-  let sum = qt.summarizeWeeklyQuota(store, pools2, day2Morning, acctA);
-  assert.equal(sum.pools.find((p) => p.name === 'Gemini Pro').consumedTodayPct, 0);
-  assert.equal(sum.pools.find((p) => p.name === 'Gemini Pro').carriedFromPrior, false);
-
-  // Active local usage on this machine: Gemini 74 -> 69 (5%), Claude 65 -> 60.5 (4.5%)
-  const day2Noon = new Date(2026, 10, 24, 12, 0, 0).getTime();
-  const pools3 = [
-    { name: 'Gemini Pro', remainingPct: 69, resetSec: pools1[0].resetSec },
-    { name: 'Claude', remainingPct: 60.5, resetSec: pools1[1].resetSec },
-  ];
-  ({ store } = qt.recordQuotaSample(store, pools3, day2Noon, { ...acctA, hasLocalActivity: true }));
-  sum = qt.summarizeWeeklyQuota(store, pools3, day2Noon, acctA);
-  assert.equal(sum.pools.find((p) => p.name === 'Gemini Pro').consumedTodayPct, 5);
-  assert.equal(sum.pools.find((p) => p.name === 'Claude').consumedTodayPct, 4.5);
-
-  // Reservation dip + cache-hit refund bounce within same cycle must NOT double-count consumption:
-  // Gemini 69 -> 66.2 -> 68.5 -> 65.0 must add exact net drop (69 -> 65.0 = 4% -> 9% total)
-  const day2Bounce1 = new Date(2026, 10, 24, 13, 0, 0).getTime();
-  ({ store } = qt.recordQuotaSample(
-    store,
-    [
-      { name: 'Gemini Pro', remainingPct: 66.2, resetSec: pools1[0].resetSec },
-      { name: 'Claude', remainingPct: 60.5, resetSec: pools1[1].resetSec },
-    ],
-    day2Bounce1,
-    { ...acctA, hasLocalActivity: true }
-  ));
-  ({ store } = qt.recordQuotaSample(
-    store,
-    [
-      { name: 'Gemini Pro', remainingPct: 68.5, resetSec: pools1[0].resetSec },
-      { name: 'Claude', remainingPct: 60.5, resetSec: pools1[1].resetSec },
-    ],
-    day2Bounce1 + 60_000,
-    { ...acctA, hasLocalActivity: true }
-  ));
-  ({ store } = qt.recordQuotaSample(
-    store,
-    [
-      { name: 'Gemini Pro', remainingPct: 65.0, resetSec: pools1[0].resetSec },
-      { name: 'Claude', remainingPct: 60.5, resetSec: pools1[1].resetSec },
-    ],
-    day2Bounce1 + 120_000,
-    { ...acctA, hasLocalActivity: true }
-  ));
-  sum = qt.summarizeWeeklyQuota(store, pools3, day2Bounce1 + 120_000, acctA);
-  assert.equal(sum.pools.find((p) => p.name === 'Gemini Pro').consumedTodayPct, 9);
-
-  // Another host burns 65 -> 45 while this machine had NO local activity -> re-baseline only, consumed stays 9%
-  const day2Afternoon = new Date(2026, 10, 24, 15, 0, 0).getTime();
-  ({ store } = qt.recordQuotaSample(
-    store,
-    [
-      { name: 'Gemini Pro', remainingPct: 45.0, resetSec: pools1[0].resetSec },
-      { name: 'Claude', remainingPct: 60.5, resetSec: pools1[1].resetSec },
-    ],
-    day2Afternoon,
-    { ...acctA, hasLocalActivity: false }
-  ));
-  sum = qt.summarizeWeeklyQuota(
-    store,
-    [
-      { name: 'Gemini Pro', remainingPct: 45.0, resetSec: pools1[0].resetSec },
-      { name: 'Claude', remainingPct: 60.5, resetSec: pools1[1].resetSec },
-    ],
-    day2Afternoon,
-    acctA
-  );
-  assert.equal(sum.pools.find((p) => p.name === 'Gemini Pro').consumedTodayPct, 9);
-
-  // Mid-day AGY reset back to 100% preserves today's 9% local burn, and subsequent local burn continues from 100%
-  const day2Reset = new Date(2026, 10, 24, 18, 0, 0).getTime();
-  const nextResetSec = pools1[0].resetSec + 7 * 86400;
-  ({ store } = qt.recordQuotaSample(
-    store,
-    [
-      { name: 'Gemini Pro', remainingPct: 100, resetSec: nextResetSec },
-      { name: 'Claude', remainingPct: 60.5, resetSec: pools1[1].resetSec },
-    ],
-    day2Reset,
-    { ...acctA, hasLocalActivity: false }
-  ));
-  ({ store } = qt.recordQuotaSample(
-    store,
-    [
-      { name: 'Gemini Pro', remainingPct: 96, resetSec: nextResetSec },
-      { name: 'Claude', remainingPct: 60.5, resetSec: pools1[1].resetSec },
-    ],
-    day2Reset + 60_000,
-    { ...acctA, hasLocalActivity: true }
-  ));
-  sum = qt.summarizeWeeklyQuota(
-    store,
-    [
-      { name: 'Gemini Pro', remainingPct: 96, resetSec: nextResetSec },
-      { name: 'Claude', remainingPct: 60.5, resetSec: pools1[1].resetSec },
-    ],
-    day2Reset + 60_000,
-    acctA
-  );
-  assert.equal(sum.pools.find((p) => p.name === 'Gemini Pro').consumedTodayPct, 13);
-  assert.equal(sum.pools.find((p) => p.name === 'Gemini Pro').remainingPct, 96);
-  assert.equal(sum.byDate['2026-11-24'].maxConsumedPct, 13);
-
-  // Switching to Account B isolates its quota and never triggers fake reset or corrupts Account A
-  ({ store } = qt.recordQuotaSample(
-    store,
-    [
-      { name: 'Gemini Pro', remainingPct: 100, resetSec: pools1[0].resetSec + 3 * 86400 },
-      { name: 'Claude', remainingPct: 100, resetSec: pools1[1].resetSec + 3 * 86400 },
-    ],
-    day2Reset + 120_000,
-    { ...acctB, hasLocalActivity: false }
-  ));
-  const sumB = qt.summarizeWeeklyQuota(
-    store,
-    [{ name: 'Gemini Pro', remainingPct: 100, resetSec: pools1[0].resetSec + 3 * 86400 }],
-    day2Reset + 120_000,
-    acctB
-  );
-  assert.equal(sumB.pools.find((p) => p.name === 'Gemini Pro').consumedTodayPct, 0);
-  const sumAAfter = qt.summarizeWeeklyQuota(store, [], day2Reset + 120_000, acctA);
-  assert.equal(sumAAfter.pools.find((p) => p.name === 'Gemini Pro').consumedTodayPct, 13);
-
-  // Fallback guard when accountKey is unknown ('default') and resetSec regresses across accounts
-  let fallbackStore = qt.createEmptyStore();
-  ({ store: fallbackStore } = qt.recordQuotaSample(fallbackStore, [{ name: 'Gemini Pro', remainingPct: 70, resetSec: 2_000_000_000 }], day2Reset));
-  ({ store: fallbackStore } = qt.recordQuotaSample(
-    fallbackStore,
-    [{ name: 'Gemini Pro', remainingPct: 30, resetSec: 1_999_000_000 }],
-    day2Reset + 60_000,
-    { hasLocalActivity: true }
-  ));
-  const sumFallback = qt.summarizeWeeklyQuota(fallbackStore, [{ name: 'Gemini Pro', remainingPct: 30, resetSec: 1_999_000_000 }], day2Reset + 60_000);
-  assert.equal(sumFallback.pools[0].consumedTodayPct, 0);
-
-  // createQuotaTracker integration: startup session re-baselines, idle polls ignore remote host drops, active polls credit
-  const tmpQuotaDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-cs-qt-'));
-  try {
-    const quotaFile = path.join(tmpQuotaDir, 'quota-daily.json');
-    let liveRem = 80;
-    let liveActivityMs = 0;
-    const tracker = qt.createQuotaTracker({
-      filePath: quotaFile,
-      minIntervalMs: 0,
-      getLocalActivityMsFn: () => liveActivityMs,
-      fetchAccountFn: async () => qt.extractAccountInfo({ userStatus: { email: 'alice@example.com' } }),
-      fetchQuotaFn: async () => ({
-        groups: [{ displayName: 'Gemini Pro', buckets: [{ window: 'weekly', remainingFraction: liveRem / 100, resetTime: '2026-12-01T00:00:00Z' }] }],
-      }),
-    });
-    const s1 = await tracker.sampleNow({ force: true });
-    assert.equal(s1.pools[0].consumedTodayPct, 0);
-    assert.equal(s1.accountLabel, 'al***@example.com');
-
-    // Remote host burns 80 -> 60 while local machine has no recent activity
-    liveRem = 60;
-    const s2 = await tracker.sampleNow({ force: true });
-    assert.equal(s2.pools[0].consumedTodayPct, 0);
-    assert.equal(s2.pools[0].remainingPct, 60);
-
-    // Local machine runs a turn (activity timestamp updates) and burns 60 -> 54
-    liveActivityMs = Date.now() + 1000;
-    liveRem = 54;
-    const s3 = await tracker.sampleNow({ force: true });
-    assert.equal(s3.pools[0].consumedTodayPct, 6);
-  } finally {
-    fs.rmSync(tmpQuotaDir, { recursive: true, force: true });
-  }
+  const s2 = tracker.getSummary();
+  assert.equal(s2.available, false);
+  assert.equal(s2.disabled, true);
+  assert.deepEqual(s2.pools, []);
 });
 
 test('telemetry-db extracts ground-truth TTFT (field 11) from gen_metadata protobuf and computes avgTtftMs', () => {
@@ -1867,17 +1674,14 @@ test('v2.2.0 telemetry & quota fixes: UTF-8 split chunk, >maxBytes tail, DST hea
   const dottedResolved = pricing.resolveModelPrice('claude-4.6-sonnet', parsedPricing);
   assert.equal(dottedResolved.inputPerM, 3);
 
-  // quota tracker: missing userStatus yields 'default' accountKey & cap >10min idle synthetic credit
+  // quota tracker is stubbed disabled in safe edition
   assert.deepEqual(quotaTracker.extractAccountInfo(null), { accountKey: 'default', accountLabel: '' });
   const store = quotaTracker.createEmptyStore();
   const t0 = Date.parse('2026-11-27T10:00:00Z');
-  const pools = [{ name: 'Claude', remainingPct: 100, resetSec: Math.floor(t0 / 1000) + 18000 }];
-  quotaTracker.recordQuotaSample(store, pools, t0, { latestActivityMs: t0 });
-  const t2h = t0 + 2 * 3600 * 1000; // 2h gap with no activity (>10m cap)
-  quotaTracker.recordQuotaSample(store, pools, t2h, { latestActivityMs: t0 });
-  const summary = quotaTracker.summarizeWeeklyQuota(store, pools, t2h);
-  assert.equal(summary.available, true);
-  assert.equal(summary.pools[0].consumedTodayPct, 0);
+  const summary = quotaTracker.summarizeWeeklyQuota(store, [], t0);
+  assert.equal(summary.available, false);
+  assert.equal(summary.disabled, true);
+  assert.deepEqual(summary.pools, []);
 });
 
 test('v2.2.0 powertools fixes: cdp validator, extensions-dock XSS-free render, stagePromptInjection gating, unread numeric proto, branch-edit short query, task-progress checklist & macOS recursive payload', async () => {

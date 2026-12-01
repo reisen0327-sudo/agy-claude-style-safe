@@ -2,15 +2,15 @@
 # AGY Claude Style - macOS & Linux One-Liner Installer / Updater / Uninstaller
 # Zero external Node.js or Git required on target machine.
 # Install / Update:
-#   curl -fsSL https://raw.githubusercontent.com/0DNANCY/agy-claude-style/main/install.sh | bash
+#   curl -fsSL https://raw.githubusercontent.com/reisen0327-sudo/agy-claude-style-safe/main/install.sh | bash
 # Uninstall:
-#   curl -fsSL https://raw.githubusercontent.com/0DNANCY/agy-claude-style/main/install.sh | bash -s -- --uninstall
+#   curl -fsSL https://raw.githubusercontent.com/reisen0327-sudo/agy-claude-style-safe/main/install.sh | bash -s -- --uninstall
 set -euo pipefail
 
 PLUGIN_NAME="agy-claude-style"
 SIDECAR_NAME="agy-claude-style/panel"
-REPO_OWNER="0DNANCY"
-REPO_NAME="agy-claude-style"
+REPO_OWNER="reisen0327-sudo"
+REPO_NAME="agy-claude-style-safe"
 LEGACY_LAUNCH_AGENT="io.github.0dnancy.agy-claude-style"
 
 MODE="install"
@@ -220,40 +220,8 @@ JS
 }
 
 call_running_ls() {
-  local method="$1" body="$2"
-  is_sandbox && return 1
-  local daemon_dir="${GEMINI_DIR}/antigravity/daemon"
-  [ -d "$daemon_dir" ] || return 1
-  local any_ok=1
-  for f in "$daemon_dir"/*.json; do
-    [ -f "$f" ] || continue
-    local info=""
-    if [ "$JSON_BIN" = "python3" ]; then
-      info="$(python3 - "$f" <<'PY' 2>/dev/null || true
-import json, os, sys
-try:
-    d = json.load(open(sys.argv[1], 'r', encoding='utf-8'))
-    pid, port, csrf = int(d['pid']), int(d['httpPort']), str(d['csrfToken'])
-    os.kill(pid, 0)
-    print(f"{port} {csrf}")
-except Exception:
-    pass
-PY
-)"
-    fi
-    [ -n "$info" ] || continue
-    local port="${info%% *}" csrf="${info#* }"
-    if curl -fsS --max-time 3 -X POST \
-      "http://127.0.0.1:${port}/exa.language_server_pb.LanguageServerService/${method}" \
-      -H "Content-Type: application/json" \
-      -H "Connect-Protocol-Version: 1" \
-      -H "x-codeium-csrf-token: ${csrf}" \
-      -H "x-antigravity-csrf-token: ${csrf}" \
-      -d "$body" >/dev/null 2>&1; then
-      any_ok=0
-    fi
-  done
-  return "$any_ok"
+  # Disabled to avoid reading daemon credentials or calling local Language Server RPCs.
+  return 1
 }
 
 cleanup_legacy_artifacts() {
