@@ -2,6 +2,27 @@
 
 All notable changes to **AGY Claude Style (`agy-claude-style`)** are documented in this file.
 
+## [v4.1.1] - 2026-12-01
+
+`v4.1.1` 为 **安全改造版（`agy-claude-style-safe`）** 首个正式发布版本：彻底切断可能触发 Google Antigravity 风控的高危后台调用与凭证读取逻辑，并关闭应用内自动更新覆盖机制，同时完整保留全部界面美化、交互样式、5 语言本地化、Powertools 非配额套件与纯本地统计功能。
+
+### 🛡️ 安全硬化（切断高危后台调用与凭证读取）
+- **切断 Sidecar 后台配额轮询与本地 LS RPC**：
+  - 移除 `sidecars/panel/main.mjs` 启动时的 `forceRefresh: true` 配额采样与每 60 秒轮询定时器；`/api/telemetry` 仅聚合本地轨迹数据，不再发起配额采样。
+  - 将 `sidecars/panel/lib/quota-tracker.mjs` 中底层 `RetrieveUserQuotaSummary` / `GetUserStatus` 调用与 `sidecars/panel/lib/subagent-tree.mjs` 中的本地 LS RPC 全部替换为安全静态占位返回。
+- **切断进程扫描与 Daemon CSRF 凭证读取**：
+  - 清空 `sidecars/panel/lib/ls-discovery.mjs` 扫描本机 `language_server` 进程提取 `--csrf_token` 的全部逻辑（`PowerShell` / `ps` / `lsof` / `/proc`）。
+  - 移除 `ls-discovery.mjs`、`updater.mjs`、`scripts/cli.mjs`、`install.ps1`、`install.sh` 中读取 `~/.gemini/antigravity/daemon/*.json` 及携带 `x-antigravity-csrf-token` / `x-codeium-csrf-token` 请求头调用本地 LS 接口的代码。
+- **切断前端 25 秒配额拉取并优雅降级**：
+  - 移除 `ui-runtime.js` 中所有 `retrieveUserQuotaSummary({})` 调用与轮询逻辑；`ringMode` / `hudRimSource` 设为 `quota` 或 `both` 时自动回退到 `context` 模式。
+  - 遥测浮窗 `Quotas` 页签仅显示多语言静态提示（“为规避风控，已禁用配额接口查询。”），仪表盘周额度与实时任务树卡片同步展示静态禁用提示。
+
+### 🔒 关闭应用内自动更新与仓库切换
+- **禁用自动更新覆盖**：默认配置（`config.example.json` / `cdp.js`）将 `autoCheckUpdate` 设为 `false`，移除启动时自动检查，并禁用 `updater.mjs` 的在线覆盖写入，防止覆盖本地安全改造。
+- **独立安全仓库指向**：将 `README.md`、`install.ps1`、`install.sh`、`plugin.json`、`updater.mjs` 与 `.github/workflows/release.yml` 指向 `reisen0327-sudo/agy-claude-style-safe`，同时保留内部插件 ID 为 `agy-claude-style` 以无缝复用现有 `plugin_data/agy-claude-style` 配置与壁纸。
+
+---
+
 ## [v4.1.0] - 2026-11-28
 
 `v4.1.0` 新增 **插件内在线检查更新与热重载升级、控制室极简重构与外置联动跳转、动态壁纸首页字符波纹透明度/全量还原默认设置、上下文模型名完整展示**，同时修复自签回环端口 / TUN 代理导致的控制室 `HTTP 500`，并将 GitHub Actions 精简为纯源码极速打包工作流（[#29](https://github.com/0DNANCY/agy-claude-style/pull/29)）。
