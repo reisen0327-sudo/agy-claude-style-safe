@@ -153,6 +153,18 @@
     optObsidian: ['深邃蓝黑', '深邃藍黑', '深邃藍黑', 'Obsidian', 'オブシディアン'],
     optCustom: ['自定义色板', '自訂色板', '自訂色板', 'Custom', 'カスタム'],
     optHost: ['跟随宿主', '跟隨宿主', '跟隨宿主', 'Host', 'ホスト連動'],
+    setFontPresetTitle: ['界面与正文字体', '介面與正文字體', '介面同正文字體', 'Typography Preset', 'フォントプリセット'],
+    setFontPresetDesc: [
+      '引用本机已安装的 Anthropic 字体（Sans / Serif / Mono）并自动衔接中文字体回退；未安装时无感回退系统字体。',
+      '引用本機已安裝的 Anthropic 字體（Sans / Serif / Mono）並自動銜接中文字體回退；未安裝時無感回退系統字體。',
+      '引用本機已安裝嘅 Anthropic 字體（Sans / Serif / Mono）並自動銜接中文字體回退；未裝就自動回退系統字體。',
+      'Use locally installed Anthropic fonts (Sans / Serif / Mono) with CJK fallbacks; gracefully falls back if not installed.',
+      'ローカルにインストール済みの Anthropic フォント（Sans / Serif / Mono）を CJK フォールバック付きで適用します。',
+    ],
+    optFontClaudeClassic: ['Claude 经典混排', 'Claude 經典混排', 'Claude 經典混排', 'Claude Classic', 'Claude クラシック'],
+    optFontAnthropicSans: ['Anthropic 无衬线', 'Anthropic 無襯線', 'Anthropic 無襯線', 'Anthropic Sans', 'Anthropic Sans'],
+    optFontAnthropicSerif: ['Anthropic 衬线阅读', 'Anthropic 襯線閱讀', 'Anthropic 襯線閱讀', 'Anthropic Serif', 'Anthropic Serif'],
+    optFontAnthropicMono: ['Anthropic 全等宽', 'Anthropic 全等寬', 'Anthropic 全等寬', 'Anthropic Mono', 'Anthropic Mono'],
     setWpModeTitle: ['动态壁纸', '動態桌布', '動態牆紙', 'Dynamic Wallpaper', '動的壁紙'],
     setWpModeDesc: [
       '支持在右侧「Claude Style」控制室导入本地视频或图片作为全局/首页背景。',

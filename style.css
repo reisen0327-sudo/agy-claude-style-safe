@@ -5041,3 +5041,111 @@ html[data-ag-cs-style][data-ag-cs-wp="global"] .ag-cs-home-panel {
   background-color: color-mix(in srgb, var(--ag-cs-canvas, var(--card)) min(90%, calc(var(--ag-cs-wp-surface-alpha, 76%) + 8%)), transparent) !important;
 }
 
+/* ── 19. Anthropic Local Typography Presets (Pure OS Font-Family, Zero Network) ── */
+/* References locally installed Anthropic fonts with dual family names (Legacy + Typographic)
+   and CJK fallback stacks; gracefully degrades when fonts are not installed. */
+html[data-ag-cs-style][data-ag-cs-font="claude-classic"],
+html[data-ag-cs-style][data-ag-cs-font="anthropic-sans"],
+html[data-ag-cs-style][data-ag-cs-font="anthropic-serif"],
+html[data-ag-cs-style][data-ag-cs-font="anthropic-mono"] {
+  --ag-cs-font-sans-stack: "Anthropic Sans Web Text", "Anthropic Sans Web", "Segoe UI", "Microsoft YaHei UI", "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", system-ui, -apple-system, sans-serif;
+  --ag-cs-font-serif-stack: "Anthropic Serif Web Text", "Anthropic Serif Web", Georgia, Cambria, "Microsoft YaHei UI", "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", serif;
+  --ag-cs-font-mono-stack: "Anthropic Mono Variable", ui-monospace, "Cascadia Mono", "SFMono-Regular", Menlo, Consolas, "Microsoft YaHei UI", "PingFang SC", monospace;
+  font-synthesis-weight: auto;
+}
+
+html[data-ag-cs-style][data-ag-cs-font="claude-classic"] {
+  --ag-cs-ui-font: var(--ag-cs-font-sans-stack);
+  --ag-cs-prose-font: var(--ag-cs-font-serif-stack);
+  --ag-cs-code-font: var(--ag-cs-font-mono-stack);
+  --font-sans: var(--ag-cs-font-sans-stack) !important;
+  --font-serif: var(--ag-cs-font-serif-stack) !important;
+  --font-mono: var(--ag-cs-font-mono-stack) !important;
+  --vscode-font-family: var(--ag-cs-font-sans-stack) !important;
+  --vscode-editor-font-family: var(--ag-cs-font-mono-stack) !important;
+}
+
+html[data-ag-cs-style][data-ag-cs-font="anthropic-sans"] {
+  --ag-cs-ui-font: var(--ag-cs-font-sans-stack);
+  --ag-cs-prose-font: var(--ag-cs-font-sans-stack);
+  --ag-cs-code-font: var(--ag-cs-font-mono-stack);
+  --font-sans: var(--ag-cs-font-sans-stack) !important;
+  --font-serif: var(--ag-cs-font-sans-stack) !important;
+  --font-mono: var(--ag-cs-font-mono-stack) !important;
+  --vscode-font-family: var(--ag-cs-font-sans-stack) !important;
+  --vscode-editor-font-family: var(--ag-cs-font-mono-stack) !important;
+}
+
+html[data-ag-cs-style][data-ag-cs-font="anthropic-serif"] {
+  --ag-cs-ui-font: var(--ag-cs-font-serif-stack);
+  --ag-cs-prose-font: var(--ag-cs-font-serif-stack);
+  --ag-cs-code-font: var(--ag-cs-font-mono-stack);
+  --font-sans: var(--ag-cs-font-serif-stack) !important;
+  --font-serif: var(--ag-cs-font-serif-stack) !important;
+  --font-mono: var(--ag-cs-font-mono-stack) !important;
+  --vscode-font-family: var(--ag-cs-font-serif-stack) !important;
+  --vscode-editor-font-family: var(--ag-cs-font-mono-stack) !important;
+}
+
+html[data-ag-cs-style][data-ag-cs-font="anthropic-mono"] {
+  --ag-cs-ui-font: var(--ag-cs-font-mono-stack);
+  --ag-cs-prose-font: var(--ag-cs-font-mono-stack);
+  --ag-cs-code-font: var(--ag-cs-font-mono-stack);
+  --font-sans: var(--ag-cs-font-mono-stack) !important;
+  --font-serif: var(--ag-cs-font-mono-stack) !important;
+  --font-mono: var(--ag-cs-font-mono-stack) !important;
+  --vscode-font-family: var(--ag-cs-font-mono-stack) !important;
+  --vscode-editor-font-family: var(--ag-cs-font-mono-stack) !important;
+}
+
+/* Base UI surfaces (avoid universal * selector to preserve icon fonts such as .codicon) */
+html[data-ag-cs-style][data-ag-cs-font]:not([data-ag-cs-font="host"]) body,
+html[data-ag-cs-style][data-ag-cs-font]:not([data-ag-cs-font="host"]) .agy-shell,
+html[data-ag-cs-style][data-ag-cs-font]:not([data-ag-cs-font="host"]) .agy-home,
+html[data-ag-cs-style][data-ag-cs-font]:not([data-ag-cs-font="host"]) .agy-sheet,
+html[data-ag-cs-style][data-ag-cs-font]:not([data-ag-cs-font="host"]) [data-testid="sidebar-split"],
+html[data-ag-cs-style][data-ag-cs-font]:not([data-ag-cs-font="host"]) [data-testid="conversation-view"],
+html[data-ag-cs-style][data-ag-cs-font]:not([data-ag-cs-font="host"]) button,
+html[data-ag-cs-style][data-ag-cs-font]:not([data-ag-cs-font="host"]) input,
+html[data-ag-cs-style][data-ag-cs-font]:not([data-ag-cs-font="host"]) textarea,
+html[data-ag-cs-style][data-ag-cs-font]:not([data-ag-cs-font="host"]) select,
+html[data-ag-cs-style][data-ag-cs-font]:not([data-ag-cs-font="host"]) .ag-cs-home-panel,
+html[data-ag-cs-style][data-ag-cs-font]:not([data-ag-cs-font="host"]) .ag-cs-ctx-popover,
+html[data-ag-cs-style][data-ag-cs-font]:not([data-ag-cs-font="host"]) #ag-cs-settings-sec {
+  font-family: var(--ag-cs-ui-font) !important;
+}
+
+/* Assistant reading prose (Serif in claude-classic & anthropic-serif, Sans in anthropic-sans, Mono in anthropic-mono) */
+html[data-ag-cs-style][data-ag-cs-font]:not([data-ag-cs-font="host"]) [data-testid="agent-response"],
+html[data-ag-cs-style][data-ag-cs-font]:not([data-ag-cs-font="host"]) [data-testid="planner-response-text"],
+html[data-ag-cs-style][data-ag-cs-font]:not([data-ag-cs-font="host"]) [data-testid="planner-response-text"] p,
+html[data-ag-cs-style][data-ag-cs-font]:not([data-ag-cs-font="host"]) [data-testid="planner-response-text"] li,
+html[data-ag-cs-style][data-ag-cs-font]:not([data-ag-cs-font="host"]) [data-testid="planner-response-text"] blockquote,
+html[data-ag-cs-style][data-ag-cs-font]:not([data-ag-cs-font="host"]) [data-testid="planner-response-text"] td,
+html[data-ag-cs-style][data-ag-cs-font]:not([data-ag-cs-font="host"]) [data-testid="planner-response-text"] th,
+html[data-ag-cs-style][data-ag-cs-font]:not([data-ag-cs-font="host"]) [data-testid="planner-response-text"] h1,
+html[data-ag-cs-style][data-ag-cs-font]:not([data-ag-cs-font="host"]) [data-testid="planner-response-text"] h2,
+html[data-ag-cs-style][data-ag-cs-font]:not([data-ag-cs-font="host"]) [data-testid="planner-response-text"] h3,
+html[data-ag-cs-style][data-ag-cs-font]:not([data-ag-cs-font="host"]) [data-testid="planner-response-text"] h4,
+html[data-ag-cs-style][data-ag-cs-font]:not([data-ag-cs-font="host"]) [data-testid="planner-response-text"] h5,
+html[data-ag-cs-style][data-ag-cs-font]:not([data-ag-cs-font="host"]) [data-testid="planner-response-text"] h6 {
+  font-family: var(--ag-cs-prose-font) !important;
+}
+
+/* Code blocks, inline code, and monospace telemetry badges always stay monospace */
+html[data-ag-cs-style][data-ag-cs-font]:not([data-ag-cs-font="host"]) code,
+html[data-ag-cs-style][data-ag-cs-font]:not([data-ag-cs-font="host"]) pre,
+html[data-ag-cs-style][data-ag-cs-font]:not([data-ag-cs-font="host"]) pre code,
+html[data-ag-cs-style][data-ag-cs-font]:not([data-ag-cs-font="host"]) kbd,
+html[data-ag-cs-style][data-ag-cs-font]:not([data-ag-cs-font="host"]) samp,
+html[data-ag-cs-style][data-ag-cs-font]:not([data-ag-cs-font="host"]) [data-testid="agent-response"] code,
+html[data-ag-cs-style][data-ag-cs-font]:not([data-ag-cs-font="host"]) [data-testid="agent-response"] pre,
+html[data-ag-cs-style][data-ag-cs-font]:not([data-ag-cs-font="host"]) [data-testid="planner-response-text"] code,
+html[data-ag-cs-style][data-ag-cs-font]:not([data-ag-cs-font="host"]) [data-testid="planner-response-text"] pre,
+html[data-ag-cs-style][data-ag-cs-font]:not([data-ag-cs-font="host"]) .ag-cs-turn-badge,
+html[data-ag-cs-style][data-ag-cs-font]:not([data-ag-cs-font="host"]) .ag-cs-hud-top-bar,
+html[data-ag-cs-style][data-ag-cs-font]:not([data-ag-cs-font="host"]) .ag-cs-hud-bottom-bar,
+html[data-ag-cs-style][data-ag-cs-font]:not([data-ag-cs-font="host"]) .ag-cs-hud-footer-chip {
+  font-family: var(--ag-cs-code-font) !important;
+}
+

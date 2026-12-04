@@ -2,6 +2,7 @@
   "language": "zh-CN",
   "palette": "obsidian",
   "customTheme": {},
+  "fontPreset": "host",
   "glassEffect": true,
   "wpMode": "off",
   "wpFile": "",

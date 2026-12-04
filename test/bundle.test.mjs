@@ -463,12 +463,13 @@ test('inject expression mounts and REMOVE_EXPRESSION cleanly tears down on simul
     doc.hidden = false;
     assert.ok(activeLwfPop.innerHTML.includes('性能 · PERFORMANCE'));
 
-    // Refreshing config updates palette and effort attributes cleanly
+    // Refreshing config updates palette, fontPreset, and effort attributes cleanly
     doc.hidden = true;
-    sandbox.window.__agClaudeStyle.refreshConfig({ ...cdp.DEFAULT_CONFIG, palette: 'claude' });
+    sandbox.window.__agClaudeStyle.refreshConfig({ ...cdp.DEFAULT_CONFIG, palette: 'claude', fontPreset: 'claude-classic' });
     await new Promise((r) => setTimeout(r, 80));
     doc.hidden = false;
     assert.equal(html.getAttribute('data-ag-cs-palette'), 'claude');
+    assert.equal(html.getAttribute('data-ag-cs-font'), 'claude-classic');
     assert.equal(html.getAttribute('data-ag-cs-effort-accent'), 'on');
     assert.equal(html.getAttribute('data-ag-cs-perf-backdrop'), 'card');
 
@@ -484,6 +485,7 @@ test('inject expression mounts and REMOVE_EXPRESSION cleanly tears down on simul
     const rem = vm.runInNewContext(cdp.REMOVE_EXPRESSION, sandbox);
     assert.ok(rem.removed >= 1);
     assert.equal(html.hasAttribute('data-ag-cs-style'), false);
+    assert.equal(html.hasAttribute('data-ag-cs-font'), false);
     assert.equal(html.hasAttribute('data-ag-cs-effort-accent'), false);
     assert.equal(html.hasAttribute('data-ag-cs-perf-backdrop'), false);
     assert.equal(html.hasAttribute('data-ag-cs-lang'), false);

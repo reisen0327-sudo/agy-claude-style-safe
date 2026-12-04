@@ -354,3 +354,44 @@ test('wallpaper feature mounts global/home scopes, pauses video on blur, resumes
   assert.equal(html.hasAttribute('data-ag-cs-wp'), false);
   assert.equal(home.children.length, 0);
 });
+
+test('fontPreset validates all 5 Anthropic local typography presets with CJK fallbacks and zero remote font loading', () => {
+  const presets = ['host', 'claude-classic', 'anthropic-sans', 'anthropic-serif', 'anthropic-mono'];
+  assert.equal(cdp.DEFAULT_CONFIG.fontPreset, 'host');
+  for (const fp of presets) {
+    assert.equal(cdp.validateConfigSetting('fontPreset', fp), true, `Expected valid fontPreset ${fp}`);
+  }
+  assert.equal(cdp.validateConfigSetting('fontPreset', 'comicsans'), false);
+  assert.equal(cdp.validateConfigSetting('fontPreset', 'Anthropic Sans; url(https://evil)'), false);
+
+  const exCfg = JSON.parse(fs.readFileSync(new URL('../config.example.json', import.meta.url), 'utf8'));
+  assert.equal(exCfg.fontPreset, 'host');
+
+  const css = fs.readFileSync(new URL('../style.css', import.meta.url), 'utf8');
+  assert.match(css, /Anthropic Sans Web Text/);
+  assert.match(css, /Anthropic Sans Web/);
+  assert.match(css, /Anthropic Serif Web Text/);
+  assert.match(css, /Anthropic Serif Web/);
+  assert.match(css, /Anthropic Mono Variable/);
+  assert.match(css, /Microsoft YaHei UI/);
+  assert.match(css, /PingFang SC/);
+  assert.doesNotMatch(css, /@font-face/i);
+  for (const fp of presets.filter((p) => p !== 'host')) {
+    assert.ok(css.includes(`data-ag-cs-font="${fp}"`), `style.css missing preset ${fp}`);
+  }
+
+  const panelCss = fs.readFileSync(new URL('../sidecars/panel/ui/panel.css', import.meta.url), 'utf8');
+  assert.match(panelCss, /data-ag-cs-font="claude-classic"/);
+  assert.match(panelCss, /Anthropic Mono Variable/);
+
+  const locales = require('../i18n-locales.js');
+  for (const lang of ['zh-CN', 'zh-TW', 'yue', 'en', 'ja']) {
+    const ui = locales.getUiStrings(lang);
+    assert.ok(ui.setFontPresetTitle, `Missing setFontPresetTitle for ${lang}`);
+    assert.ok(ui.setFontPresetDesc, `Missing setFontPresetDesc for ${lang}`);
+    assert.ok(ui.optFontClaudeClassic, `Missing optFontClaudeClassic for ${lang}`);
+    assert.ok(ui.optFontAnthropicSans, `Missing optFontAnthropicSans for ${lang}`);
+    assert.ok(ui.optFontAnthropicSerif, `Missing optFontAnthropicSerif for ${lang}`);
+    assert.ok(ui.optFontAnthropicMono, `Missing optFontAnthropicMono for ${lang}`);
+  }
+});

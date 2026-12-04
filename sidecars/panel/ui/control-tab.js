@@ -75,6 +75,7 @@
         language: ['界面语言', '切换 Antigravity 界面与插件面板语言（简繁粤英日）'],
         homeLayout: ['首页版面', '切换新对话首页布局（仪表盘、居中或原生关闭）'],
         palette: ['配色方案', '选择内置精选主题、自定义色板或跟随宿主主题'],
+        fontPreset: ['界面与正文字体', '引用本机已安装的 Anthropic 字体（Sans / Serif / Mono）并自动衔接中文字体回退'],
         glassEffect: ['全局毛玻璃材质', '为顶栏、输入框、弹层与侧栏启用细腻磨砂玻璃效果'],
         wpMode: ['动态壁纸范围', '关闭、作为全局窗口背景（对话区+侧栏透出）或仅欢迎首页'],
         wpRippleOpacity: ['壁纸下字符波纹透明度', '开启壁纸后调节首页字符矩阵波纹强度（推荐 35%，设为 0% 直接关闭省电）'],
@@ -129,6 +130,13 @@
           ['obsidian', '深邃蓝黑'], ['claude', 'Claude'], ['nord', 'Nord 极夜'],
           ['catppuccin', 'Catppuccin'], ['rosepine', 'Rosé Pine'], ['tokyo', 'Tokyo Night'],
           ['dracula', 'Dracula'], ['emerald', '翠影暗绿'], ['custom', '自定义色板'], ['host', '跟随宿主'],
+        ],
+        fontPreset: [
+          ['host', '跟随宿主'],
+          ['claude-classic', 'Claude 经典混排（UI Sans + 正文 Serif + 代码 Mono）'],
+          ['anthropic-sans', 'Anthropic 无衬线（全 Sans + 代码 Mono）'],
+          ['anthropic-serif', 'Anthropic 衬线阅读（全 Serif + 代码 Mono）'],
+          ['anthropic-mono', 'Anthropic 全等宽'],
         ],
         wpMode: [['off', '关闭'], ['global', '全局窗口背景'], ['home', '仅欢迎首页']],
         logoInk: [['accent', '主题色'], ['foreground', '前景色']],
@@ -213,6 +221,7 @@
         language: ['Interface Language', 'Switch display language for Antigravity UI and plugin panels'],
         homeLayout: ['Home Layout', 'Switch new-conversation home layout'],
         palette: ['Color Palette', 'Pick a built-in theme preset, customize your own palette, or follow host'],
+        fontPreset: ['Typography Preset', 'Use locally installed Anthropic fonts (Sans / Serif / Mono) with CJK fallbacks'],
         glassEffect: ['Frosted Glass Material', 'Subtle frosted glass blur for bars, composer and menus'],
         wpMode: ['Dynamic Wallpaper Scope', 'Off, full-window translucent backdrop, or welcome home view only'],
         wpRippleOpacity: ['Home Ripple Opacity (Wallpaper)', 'Control home matrix ripple opacity over wallpaper (35% recommended; 0% turns it off)'],
@@ -268,6 +277,13 @@
           ['catppuccin', 'Catppuccin'], ['rosepine', 'Rosé Pine'], ['tokyo', 'Tokyo Night'],
           ['dracula', 'Dracula'], ['emerald', 'Emerald'], ['custom', 'Custom'], ['host', 'Host'],
         ],
+        fontPreset: [
+          ['host', 'Follow Host'],
+          ['claude-classic', 'Claude Classic (Sans UI + Serif Prose + Mono Code)'],
+          ['anthropic-sans', 'Anthropic Sans (Sans UI/Prose + Mono Code)'],
+          ['anthropic-serif', 'Anthropic Serif (Serif UI/Prose + Mono Code)'],
+          ['anthropic-mono', 'Anthropic Mono (All Monospace)'],
+        ],
         wpMode: [['off', 'Off'], ['global', 'Global Window'], ['home', 'Home Only']],
         logoInk: [['accent', 'Accent'], ['foreground', 'Ink']],
         placeholderStyle: [['studio', 'Studio'], ['host', 'Native']],
@@ -288,7 +304,7 @@
       titleKey: 'grpAppearance',
       defaultOpen: true,
       keys: [
-        'language', 'homeLayout', 'palette', 'glassEffect',
+        'language', 'homeLayout', 'palette', 'fontPreset', 'glassEffect',
         'wpMode', 'wpRippleOpacity', 'wpOpacity', 'wpBlur', 'wpDim', 'wpSurfaceAlpha', 'wpRate', 'wpPauseBlur',
         'logoInk', 'sidebarRestyle', 'sidebarCompact', 'sidebarFoldEmpty',
         'composerRestyle', 'placeholderStyle', 'compactChatLayout',
@@ -434,7 +450,7 @@
       { id: 'powertools', labelKey: 'catPowertools' },
     ];
     const WALLPAPER_PARAM_KEYS = ['wpRippleOpacity', 'wpOpacity', 'wpBlur', 'wpDim', 'wpSurfaceAlpha', 'wpRate', 'wpPauseBlur'];
-    const THEME_KEYS = ['palette', 'language', 'homeLayout', 'glassEffect', 'logoInk', 'sidebarRestyle', 'sidebarCompact', 'sidebarFoldEmpty', 'composerRestyle', 'placeholderStyle', 'compactChatLayout'];
+    const THEME_KEYS = ['palette', 'fontPreset', 'language', 'homeLayout', 'glassEffect', 'logoInk', 'sidebarRestyle', 'sidebarCompact', 'sidebarFoldEmpty', 'composerRestyle', 'placeholderStyle', 'compactChatLayout'];
 
     function getT() {
       const lang = app.getConfig().language || 'zh-CN';

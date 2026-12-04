@@ -7,7 +7,7 @@ const path = require('path');
 const { execFileSync, spawn } = require('child_process');
 
 const STYLE_ID = 'ag-claude-style-css';
-const PLUGIN_VERSION = '4.1.1';
+const PLUGIN_VERSION = '4.1.2';
 const SETTING_BINDING = '__agClaudeStyleSetting';
 const IS_MAC = process.platform === 'darwin';
 const IS_WIN = process.platform === 'win32';
@@ -60,6 +60,7 @@ const DEFAULT_CONFIG = {
   language: 'zh-CN',
   palette: 'obsidian',
   customTheme: {},
+  fontPreset: 'host',
   glassEffect: true,
   wpMode: 'off',
   wpFile: '',
@@ -132,6 +133,7 @@ const CONFIG_VALIDATORS = {
   language: ['zh-CN', 'zh-TW', 'yue', 'en', 'ja'],
   palette: ['obsidian', 'claude', 'nord', 'catppuccin', 'rosepine', 'tokyo', 'dracula', 'emerald', 'custom', 'host'],
   customTheme: { type: 'customTheme' },
+  fontPreset: ['host', 'claude-classic', 'anthropic-sans', 'anthropic-serif', 'anthropic-mono'],
   glassEffect: 'boolean',
   wpMode: ['off', 'global', 'home'],
   wpFile: { type: 'string', maxLength: 120, kind: 'wpFile' },

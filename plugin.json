@@ -1,7 +1,7 @@
 {
   "name": "agy-claude-style",
   "displayName": "AGY Claude Style",
-  "version": "4.1.1",
+  "version": "4.1.2",
   "description": "Claude Code studio theme, customizable color tokens, dynamic local video/image wallpapers, Rewind timeline bar, dual-ring quota/context meter, 5-language Swarm localization, and native Aux Pane control panel for Google Antigravity.",
   "logo": "assets/logo.svg",
   "repository": "https://github.com/reisen0327-sudo/agy-claude-style-safe",

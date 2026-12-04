@@ -7,7 +7,7 @@
 > - **✅ 已彻底切断进程扫描与 CSRF 凭证读取**：清空 [ls-discovery.mjs](sidecars/panel/lib/ls-discovery.mjs) 中扫描本机 `language_server` 进程（`PowerShell` / `ps` / `lsof` / `/proc`）提取 `--csrf_token` 的全部逻辑，移除 [ls-discovery.mjs](sidecars/panel/lib/ls-discovery.mjs)、[updater.mjs](sidecars/panel/lib/updater.mjs)、[scripts/cli.mjs](scripts/cli.mjs)、[install.ps1](install.ps1)、[install.sh](install.sh) 中读取 `~/.gemini/antigravity/daemon/*.json` 及附带 `x-antigravity-csrf-token` / `x-codeium-csrf-token` 请求头调用本地 LS 接口的代码。
 > - **✅ 已彻底切断前端 25 秒配额拉取并优雅降级**：移除 [ui-runtime.js](ui-runtime.js) 中所有对 `retrieveUserQuotaSummary({})` 的调用与轮询逻辑；若 `ringMode` 或 `hudRimSource` 被设为 `quota` / `both`，自动回退至 `context` 上下文剩余模式；点击遥测浮窗 `Quotas` 页签仅显示多语言静态提示（“为规避风控，已禁用配额接口查询。”），不触发任何后台请求；仪表盘“当日消耗周额度”与“实时任务树”卡片同步静态降级显示。
 > - **✅ 已关闭应用内自动更新与启动检查**：[config.example.json](config.example.json) 与 [cdp.js](cdp.js) 默认设置 `autoCheckUpdate: false`，移除 Sidecar 与前端启动时的自动更新检查，并禁用 [updater.mjs](sidecars/panel/lib/updater.mjs) 的在线覆盖升级逻辑，防止后续自动更新覆盖本地安全改造。
-> - **✨ 完整保留的功能**：Studio 首页、8 套主题与自定义色板、动态本地壁纸、液态玻璃（`glassEffect`）、紧凑排版（`compactChatLayout`）、字符波纹场（`homeRipple`）、极简输入框、丝滑光标（`smoothCaret`）、三风格思考强度滑块（`effortSliderStyle`）、像素小螃蟹 `Clawd`（`mascot`）、5 语言本地化（`i18n`）、Powertools 非配额套件，以及**全部纯本地数据统计**（当前上下文剩余百分比圆环与 `/compact` 提醒、每轮 Token 徽章 `turnBadges`、基于本地对话轨迹聚合的热力图 / 模型柱状图 / 著作折算标尺）。
+> - **✨ 完整保留与新增的功能**：Studio 首页、8 套主题与自定义色板、**5 档本地 Anthropic 字体预设（`fontPreset`，`v4.1.2` 新增）**、动态本地壁纸、液态玻璃（`glassEffect`）、紧凑排版（`compactChatLayout`）、字符波纹场（`homeRipple`）、极简输入框、丝滑光标（`smoothCaret`）、三风格思考强度滑块（`effortSliderStyle`）、像素小螃蟹 `Clawd`（`mascot`）、5 语言本地化（`i18n`）、Powertools 非配额套件，以及**全部纯本地数据统计**（当前上下文剩余百分比圆环与 `/compact` 提醒、每轮 Token 徽章 `turnBadges`、基于本地对话轨迹聚合的热力图 / 模型柱状图 / 著作折算标尺）。
 
 <div align="center">
 
@@ -62,7 +62,8 @@
 ## ✨ 核心特性
 
 ### 🌌 1. Studio 首页、液态玻璃与会呼吸的字符波纹海
-- **保留原生特征与主题配色**：首页顶部保留 Antigravity 原生拱形 Logo（支持 `accent` / `foreground` 配色切换），与问候语水平对齐；提供 `obsidian`（黑曜石蓝暗色）、`claude` 与 `host`（跟随宿主）三套调色板，自动适配深色与浅色主题 🎨。
+- **保留原生特征与主题配色**：首页顶部保留 Antigravity 原生拱形 Logo（支持 `accent` / `foreground` 配色切换），与问候语水平对齐；提供 `obsidian`（黑曜石蓝暗色）、`claude` 与 `host`（跟随宿主）等 8 套双态调色板与自定义色板，自动适配深色与浅色主题 🎨。
+- **本地 Anthropic 字体预设 (`fontPreset` · `v4.1.2` 新增)**：通过纯 CSS `font-family` 引用用户本机已安装的 Anthropic 字体（`Anthropic Sans Web Text` / `Anthropic Serif Web Text` / `Anthropic Mono Variable`，兼容 Legacy 与 Typographic 双族名），零网络请求、不打包专有 `.ttf` 文件，并内置中文字体平滑回退栈（`Microsoft YaHei UI` / `PingFang SC` / `Hiragino Sans GB` / `Noto Sans SC`）；提供 **5 档即时切换预设**：`host`（跟随宿主，默认）、`claude-classic`（Claude 经典混排：UI 无衬线 + 对话正文衬线 + 代码/徽章等宽）、`anthropic-sans`（全无衬线 + 代码等宽）、`anthropic-serif`（全衬线阅读 + 代码等宽）、`anthropic-mono`（全等宽极客风）。未安装对应字体的环境自动无感回退至系统字体。
 - **液态玻璃 & 对话紧凑排版 (`glassEffect` / `compactChatLayout`)**：为浮窗、卡片、输入胶囊与菜单提供细腻的液态玻璃半透明磨砂质感；开启 `compactChatLayout` 可收窄对话气泡、工具卡片与标题行留白，一屏浏览更多内容。
 - **实时字符矩阵波纹场 (`homeRipple`)**：在首页铺设等宽字母数字二维波动网格，带云雾漂移氛围效果；轻点空白处就像把小石子丢进字符星空，触发柔和的阻尼水波纹扩散动画 `~(˘▾˘~)`。
 - **编程用量仪表盘 (`概览` / `模型` · `全部` / `30 天` / `7 天`)**：自动聚合本地对话轨迹并剔除子代理重复会话计数，展示 6 项核心指标（会话数、消息数、Token 总量、活跃天数、高峰时段、最常用模型）、`26×7` 周日历热力图、30d/7d 模型堆叠柱状图，以及**60+ 本经典著作 Token 折算标尺**——悄悄告诉你今天写的代码相当于读了几本《爱丽丝漫游奇境》或《哈利·波特》📖✨。
@@ -244,6 +245,7 @@ npm run setup      # 部署并启用原生插件（npm run status 查看状态�
 | `language` | `'zh-CN'` \| `'zh-TW'` \| `'yue'` \| `'en'` \| `'ja'` | `'zh-CN'` | 🌐 全局界面与控制室面板语言（简中/繁中/粤语/英文/日语） |
 | `palette` | `'obsidian'` \| `'claude'` \| `'nord'` \| `'catppuccin'` \| `'rosepine'` \| `'tokyo'` \| `'dracula'` \| `'emerald'` \| `'custom'` \| `'host'` | `'obsidian'` | 🎨 主题配色方案（8 套内置精选预设 / 自定义色板 / 跟随宿主） |
 | `customTheme` | `object` (`{ base, mode, accent, canvas, sidebar, composer, bubble, fg, mutedFg, border }`) | `{}` | 🖌️ 自定义色板令牌（仅接受 `#RRGGBB` 十六进制色值，自动推导全套衍生变量） |
+| `fontPreset` | `'host'` \| `'claude-classic'` \| `'anthropic-sans'` \| `'anthropic-serif'` \| `'anthropic-mono'` | `'host'` | 🔤 本地 Anthropic 字体 5 档预设（纯 CSS `font-family` 引用本机已安装字体并衔接中文字体回退，零网络请求；未安装时自动回退系统字体） |
 | `glassEffect` | `boolean` | `true` | 🫧 为浮窗、卡片、输入胶囊与弹出菜单启用液态玻璃磨砂质感 |
 | `wpMode` | `'off'` \| `'global'` \| `'home'` | `'off'` | 🎬 动态壁纸渲染范围（关闭 / 全局窗口透出 / 仅欢迎首页） |
 | `wpFile` | `string` | `''` | 🖼️ 当前选中的本地壁纸文件名（位于 `plugin_data/agy-claude-style/wallpapers/`） |

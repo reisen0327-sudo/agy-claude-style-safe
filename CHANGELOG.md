@@ -2,6 +2,26 @@
 
 All notable changes to **AGY Claude Style (`agy-claude-style`)** are documented in this file.
 
+## [v4.1.2] - 2026-12-04
+
+`v4.1.2` 为 **安全改造版（`agy-claude-style-safe`）** 新增 **5 档本地 Anthropic 字体预设（`fontPreset`）**，通过纯 CSS `font-family` 引用用户本机已安装的 Anthropic 字体并自动衔接中文字体回退栈，零网络请求、零本地文件读取、不分发任何专有字体文件。
+
+### 🔤 本地 Anthropic 字体预设 (`fontPreset`)
+- **新增 5 档即时热切换预设**（默认 `host` 跟随宿主）：
+  - `host`：跟随 Antigravity 原生字体。
+  - `claude-classic`：**Claude 经典混排** — UI 控件使用 `Anthropic Sans Web Text`，AI 回复正文使用 `Anthropic Serif Web Text`，代码块/行内代码/Token 徽章使用 `Anthropic Mono Variable`。
+  - `anthropic-sans`：**Anthropic 无衬线** — UI 与对话正文使用 `Anthropic Sans Web Text`，代码与徽章使用 `Anthropic Mono Variable`。
+  - `anthropic-serif`：**Anthropic 衬线阅读** — UI 与对话正文使用 `Anthropic Serif Web Text`，代码与徽章使用 `Anthropic Mono Variable`。
+  - `anthropic-mono`：**Anthropic 全等宽** — 全局统一使用 `Anthropic Mono Variable`。
+- **双族名兼容与中文字体回退栈**：
+  - 同时声明 Legacy Family 与 Typographic Family（`"Anthropic Sans Web Text", "Anthropic Sans Web"` 与 `"Anthropic Serif Web Text", "Anthropic Serif Web"`），确保 Windows Chromium DirectWrite 准确命中。
+  - 衔接 `"Segoe UI", "Microsoft YaHei UI", "PingFang SC", "Hiragino Sans GB", "Noto Sans SC"`（以及等宽 `ui-monospace, "Cascadia Mono", Menlo, Consolas`）回退栈，并保留 `font-synthesis-weight: auto`，保证中英混排观感与单字重粗体层次清晰；避免全局 `*` 选择器以保护 `.codicon` 等图标字体。
+- **双入口实时同步与 5 语言支持**：
+  - 同步接入 Antigravity 原生 **「设置 → 外观」** 与右侧 **「Claude Style 控制室」**（控制室面板自身同步实时预览所选字体），并补充简中 / 繁中 / 粤语 / 英文 / 日语 5 语言词条。
+  - 完整保留 `v4.1.1` 的全部安全改造边界（零配额轮询、零进程扫描、零 daemon CSRF 读取、禁用自动更新覆盖）。
+
+---
+
 ## [v4.1.1] - 2026-12-01
 
 `v4.1.1` 为 **安全改造版（`agy-claude-style-safe`）** 首个正式发布版本：彻底切断可能触发 Google Antigravity 风控的高危后台调用与凭证读取逻辑，并关闭应用内自动更新覆盖机制，同时完整保留全部界面美化、交互样式、5 语言本地化、Powertools 非配额套件与纯本地统计功能。

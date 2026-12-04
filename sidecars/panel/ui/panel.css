@@ -72,6 +72,30 @@
 }
 * { box-sizing: border-box; }
 html { scrollbar-width: thin; scrollbar-color: var(--border-col) transparent; }
+html[data-ag-cs-font="claude-classic"],
+html[data-ag-cs-font="anthropic-sans"],
+html[data-ag-cs-font="anthropic-serif"],
+html[data-ag-cs-font="anthropic-mono"] {
+  --panel-font-sans: "Anthropic Sans Web Text", "Anthropic Sans Web", "Segoe UI", "Microsoft YaHei UI", "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", system-ui, -apple-system, sans-serif;
+  --panel-font-serif: "Anthropic Serif Web Text", "Anthropic Serif Web", Georgia, Cambria, "Microsoft YaHei UI", "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", serif;
+  --panel-font-mono: "Anthropic Mono Variable", ui-monospace, "Cascadia Mono", "SFMono-Regular", Menlo, Consolas, "Microsoft YaHei UI", "PingFang SC", monospace;
+  font-synthesis-weight: auto;
+}
+html[data-ag-cs-font="claude-classic"] body,
+html[data-ag-cs-font="anthropic-sans"] body {
+  font-family: var(--panel-font-sans);
+}
+html[data-ag-cs-font="anthropic-serif"] body {
+  font-family: var(--panel-font-serif);
+}
+html[data-ag-cs-font="anthropic-mono"] body {
+  font-family: var(--panel-font-mono);
+}
+html[data-ag-cs-font] input[type="text"],
+html[data-ag-cs-font] code,
+html[data-ag-cs-font] pre {
+  font-family: var(--panel-font-mono);
+}
 body {
   margin: 0;
   padding: 12px 14px 18px;

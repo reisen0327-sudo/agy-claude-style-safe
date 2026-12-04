@@ -248,9 +248,12 @@
     if (!html) return;
     const allowedPalettes = themeEngine?.ALL_PALETTE_IDS || ['obsidian', 'claude', 'nord', 'catppuccin', 'rosepine', 'tokyo', 'dracula', 'emerald', 'custom', 'host'];
     const palette = allowedPalettes.includes(cfg.palette) ? cfg.palette : 'obsidian';
+    const allowedFonts = ['host', 'claude-classic', 'anthropic-sans', 'anthropic-serif', 'anthropic-mono'];
+    const fontPreset = allowedFonts.includes(cfg.fontPreset) ? cfg.fontPreset : 'host';
     const lang = getLang();
     setAttrIfChanged(html, 'data-ag-cs-style', '1');
     setAttrIfChanged(html, 'data-ag-cs-palette', palette);
+    setAttrIfChanged(html, 'data-ag-cs-font', fontPreset);
     setAttrIfChanged(html, 'data-ag-cs-home', cfg.homeLayout === 'classic' ? 'classic' : cfg.homeLayout === 'off' ? 'off' : 'studio');
     setAttrIfChanged(html, 'data-ag-cs-composer', cfg.composerRestyle === false ? 'off' : 'on');
     setAttrIfChanged(html, 'data-ag-cs-logo-ink', cfg.logoInk === 'foreground' ? 'foreground' : 'accent');
@@ -5144,6 +5147,18 @@
           ['host', ui.optHost || 'Host'],
         ],
       },
+      fontPreset: {
+        key: 'fontPreset',
+        title: ui.setFontPresetTitle || 'Typography Preset',
+        desc: ui.setFontPresetDesc || 'Use locally installed Anthropic fonts (Sans / Serif / Mono) with CJK fallbacks; gracefully falls back if not installed.',
+        opts: [
+          ['host', ui.optHost || 'Host'],
+          ['claude-classic', ui.optFontClaudeClassic || 'Claude Classic'],
+          ['anthropic-sans', ui.optFontAnthropicSans || 'Anthropic Sans'],
+          ['anthropic-serif', ui.optFontAnthropicSerif || 'Anthropic Serif'],
+          ['anthropic-mono', ui.optFontAnthropicMono || 'Anthropic Mono'],
+        ],
+      },
       wpMode: {
         key: 'wpMode',
         title: ui.setWpModeTitle || 'Dynamic Wallpaper',
@@ -5535,7 +5550,7 @@
       {
         id: 'appearance',
         title: ui.grpAppearance || 'Appearance & Layout',
-        keys: ['language', 'homeLayout', 'palette', 'glassEffect', 'wpMode', 'wpRippleOpacity', 'logoInk', 'sidebarRestyle', 'sidebarCompact', 'sidebarFoldEmpty', 'composerRestyle', 'compactChatLayout'],
+        keys: ['language', 'homeLayout', 'palette', 'fontPreset', 'glassEffect', 'wpMode', 'wpRippleOpacity', 'logoInk', 'sidebarRestyle', 'sidebarCompact', 'sidebarFoldEmpty', 'composerRestyle', 'compactChatLayout'],
       },
       {
         id: 'interaction',
@@ -6898,6 +6913,7 @@
         for (const attr of [
           'data-ag-cs-style',
           'data-ag-cs-palette',
+          'data-ag-cs-font',
           'data-ag-cs-theme',
           'data-ag-cs-glass',
           'data-ag-cs-wp',

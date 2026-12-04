@@ -337,6 +337,13 @@
       if (lum !== null) document.documentElement.setAttribute('data-theme', lum > 0.55 ? 'light' : 'dark');
     }
 
+    function syncPanelFontAttr(cfg) {
+      const allowed = ['claude-classic', 'anthropic-sans', 'anthropic-serif', 'anthropic-mono'];
+      const fp = cfg && typeof cfg.fontPreset === 'string' && allowed.includes(cfg.fontPreset) ? cfg.fontPreset : 'host';
+      if (fp === 'host') document.documentElement.removeAttribute('data-ag-cs-font');
+      else document.documentElement.setAttribute('data-ag-cs-font', fp);
+    }
+
     function showToast(msg) {
       const el = document.getElementById('toast');
       el.textContent = msg;
@@ -371,6 +378,7 @@
           if (data.config) {
             currentConfig = data.config;
             lastRenderedConfigJson = JSON.stringify(currentConfig);
+            syncPanelFontAttr(currentConfig);
           }
           controlTab.renderStaticChrome();
           controlTab.renderForm(currentConfig);
@@ -395,6 +403,7 @@
           const st = await res.json();
           lastStatus = st;
           currentConfig = st.config || currentConfig;
+          syncPanelFontAttr(currentConfig);
           controlTab.renderStaticChrome();
           const nextCfgJson = JSON.stringify(currentConfig);
           const secEl = document.getElementById('sections');
